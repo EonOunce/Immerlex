@@ -49,6 +49,7 @@ fun WordCardHost(
     asPane: Boolean,
     onKey: (Int) -> Boolean,
     word: ReaderWord,
+    phrase: PhraseHint?,
     access: WordAccess,
     previews: List<Pair<Rating, Int>>,
     tricky: TrickyCard?,
@@ -71,6 +72,7 @@ fun WordCardHost(
         ) {
             WordCardContent(
                 word = word,
+                phrase = phrase,
                 access = access,
                 previews = previews,
                 tricky = tricky,
@@ -93,6 +95,7 @@ fun WordCardHost(
         WordCardSheet(
             onKey = onKey,
             word = word,
+            phrase = phrase,
             access = access,
             previews = previews,
             tricky = tricky,
@@ -115,6 +118,7 @@ fun WordCardHost(
 private fun WordCardSheet(
     onKey: (Int) -> Boolean,
     word: ReaderWord,
+    phrase: PhraseHint?,
     access: WordAccess,
     previews: List<Pair<Rating, Int>>,
     tricky: TrickyCard?,
@@ -134,6 +138,7 @@ private fun WordCardSheet(
         KeyCapture(onKey = onKey, requestOn = word, modifier = Modifier.fillMaxWidth()) {
             WordCardContent(
                 word = word,
+                phrase = phrase,
                 access = access,
                 previews = previews,
                 tricky = tricky,
@@ -157,6 +162,7 @@ private fun WordCardSheet(
 @Composable
 private fun WordCardContent(
     word: ReaderWord,
+    phrase: PhraseHint?,
     access: WordAccess,
     previews: List<Pair<Rating, Int>>,
     tricky: TrickyCard?,
@@ -205,6 +211,15 @@ private fun WordCardContent(
         }
         Spacer(Modifier.height(6.dp))
         Text(word.zh.ifBlank { stringResource(R.string.reader_no_gloss) })
+        // 点中的词如果连着一条已知短语，整条短语的意思也给它：句子读得懂就不必再点别的词。
+        phrase?.let {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                stringResource(R.string.reader_phrase, it.phrase, it.meaning),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
         if (word.def.isNotBlank()) {
             Spacer(Modifier.height(6.dp))
             Text(word.def, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

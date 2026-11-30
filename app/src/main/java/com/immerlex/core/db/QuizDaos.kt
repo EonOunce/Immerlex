@@ -24,7 +24,14 @@ interface QuizMaterialDao {
     /** 只取词面：给别处出包的人当排除表，不需要释义那一堆列。 */
     @Query("SELECT word FROM quiz_material ORDER BY word")
     suspend fun allWords(): List<String>
+
+    /** 短语识别只关心带搭配的那几行，别的列一列都不搬。 */
+    @Query("SELECT word, collocations FROM quiz_material WHERE collocations != '[]' ORDER BY word")
+    suspend fun phraseRows(): List<MaterialPhraseRow>
 }
+
+/** 素材表里"这个词有哪些搭配"的窄投影：识别已知短语时读它，不整行搬。 */
+data class MaterialPhraseRow(val word: String, val collocations: String)
 
 @Dao
 interface QuizSessionDao {

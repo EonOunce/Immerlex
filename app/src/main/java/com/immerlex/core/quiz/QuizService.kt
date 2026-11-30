@@ -215,18 +215,34 @@ class QuizService(
     }
 
     /**
-     * 连连看用的词：和「今日测验」同一批（今天还没碰过的），只要两边都有字就能上桌。
-     * 段长与其他入口同一个除法：今天的词数 ÷ 设置里的段数。
+     * 连连看用的词：今天摸过的三扇门都上桌——今日测验、今日复习、提前复习。
+     * 段长与其他入口同一个除法，**整组对数不变**；名额在三个来源之间均分，
+     * 某一类词不够就把剩下的名额让给还有词的类（见 [QuizRound.balancedShares]）。
+     * 同一个词只上一回桌：词面或中文面重复的（harbor / harbour）后到的那个丢掉，
+     * 否则一屏摆出两块一样的中文，连哪个都说得通。各来源自己排好的先后原样保留。
      */
     private suspend fun matchPairs(now: Instant, dailyNewLimit: Int, segments: Int): List<MatchPair> {
-        val ids = dueCandidateIds(now, dailyNewLimit)
-        if (ids.isEmpty()) return emptyList()
-        val sorted = wordDao.findByIds(ids)
-            .filter { it.word.isNotBlank() && it.translation.isNotBlank() }
+        val seenIds = HashSet<Long>()
+        val seenWords = HashSet<String>()
+        val seenGlosses = HashSet<String>()
+        fun asPairs(words: List<WordEntity>): List<MatchPair> = words.mapNotNull { entity ->
+            val word = entity.word.trim()
+            val gloss = entity.translation.trim()
+            if (word.isEmpty() || gloss.isEmpty()) return@mapNotNull null
+            if (!seenIds.add(entity.id)) return@mapNotNull null
+            if (!seenWords.add(word.lowercase())) return@mapNotNull null
+            if (!seenGlosses.add(gloss)) return@mapNotNull null
+            MatchPair(entity.id, word, gloss)
+        }
+        val due = wordDao.findByIds(dueCandidateIds(now, dailyNewLimit))
             .sortedWith(compareBy({ it.dueEpochSec ?: Long.MAX_VALUE }, { it.id }))
-        if (sorted.isEmpty()) return emptyList()
-        val size = QuizRound.perSegmentOr(todayTotal(now, dailyNewLimit), sorted.size, segments)
-        return sorted.take(size).map { MatchPair(it.id, it.word, it.translation) }
+        // 顺序即优先级：到期词最该被看见，其次是今天第一遍答错/没攒满的，最后才是提前复习。
+        val pools = listOf(asPairs(due), asPairs(reviewCandidates(now)), asPairs(earlyCandidates(now)))
+        val available = pools.sumOf { it.size }
+        if (available == 0) return emptyList()
+        val size = QuizRound.perSegmentOr(todayTotal(now, dailyNewLimit), available, segments)
+        val shares = QuizRound.balancedShares(size, pools.map { it.size })
+        return pools.mapIndexed { index, pool -> pool.take(shares[index]) }.flatten()
     }
 
     /** 今日页入口上那个数：这一组连连看能摆几对（凑不满 [MatchBoards.MIN_PAIRS] 对就是 0，整格不出现）。 */

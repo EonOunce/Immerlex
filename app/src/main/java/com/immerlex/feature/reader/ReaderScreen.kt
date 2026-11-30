@@ -287,6 +287,7 @@ private fun ReaderWordCard(
         asPane = asPane,
         onKey = onKey,
         word = word,
+        phrase = state.phrase,
         access = state.access,
         previews = state.previews,
         tricky = state.tricky,

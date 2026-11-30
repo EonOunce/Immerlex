@@ -26,4 +26,27 @@ object QuizRound {
      */
     fun perSegmentOr(total: Int, poolSize: Int, segments: Int = DEFAULT_SEGMENTS): Int =
         perSegment(if (total > 0) total else poolSize, segments)
+
+    /**
+     * 把一段的名额在几个来源之间均分，轮到谁给谁一个，直到名额发完或每个来源都拿空了。
+     * 余数落在排在前面的来源上；某个来源词不够（比如今天没有提前复习的词），
+     * 它剩下的名额自然被后面的轮次补给别人——所以总数永远是一整段，只是比例跟着库存走。
+     */
+    fun balancedShares(size: Int, poolSizes: List<Int>): List<Int> {
+        val shares = MutableList(poolSizes.size) { 0 }
+        var left = size.coerceAtMost(poolSizes.sum())
+        while (left > 0) {
+            var progressed = false
+            for (i in poolSizes.indices) {
+                if (left == 0) break
+                if (shares[i] < poolSizes[i]) {
+                    shares[i] += 1
+                    left -= 1
+                    progressed = true
+                }
+            }
+            if (!progressed) break
+        }
+        return shares
+    }
 }

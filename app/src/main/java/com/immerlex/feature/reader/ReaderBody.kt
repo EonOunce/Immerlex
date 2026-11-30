@@ -31,7 +31,6 @@ import com.immerlex.app.R
 import com.immerlex.app.ui.ImmerlexColors
 import com.immerlex.app.ui.LocalAppearance
 import com.immerlex.app.ui.LocalMasteryTones
-import com.immerlex.core.reader.ReaderSegment
 import com.immerlex.core.reader.ReaderWord
 
 @Composable
@@ -41,9 +40,6 @@ internal fun ChapterBody(
     englishOnly: Boolean,
     onWordTapped: (ReaderWord, Int) -> Unit,
 ) {
-    val wordsByLookup = remember(state.blocks) {
-        state.blocks.flatten().filterIsInstance<ReaderSegment.Word>().associateBy { it.word.lookup }
-    }
     val tones = LocalMasteryTones.current
     val fontScale = LocalAppearance.current.fontScale
     val annotated = remember(
@@ -97,7 +93,7 @@ internal fun ChapterBody(
                         val textLayout = layoutState.value ?: return@detectTapGestures
                         val index = wordIndexAt(ranges, textLayout.getOffsetForPosition(offset))
                             ?: return@detectTapGestures
-                        wordsByLookup[ranges[index].lookup]?.word?.let { onWordTapped(it, index) }
+                        state.words.getOrNull(index)?.let { onWordTapped(it, index) }
                     }
                 },
             onTextLayout = { layoutState.value = it },

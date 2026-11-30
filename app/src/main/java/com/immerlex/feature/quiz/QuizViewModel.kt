@@ -2,10 +2,8 @@ package com.immerlex.feature.quiz
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.immerlex.core.dict.DictEntry
-import com.immerlex.core.dict.DictionarySource
-import com.immerlex.core.material.MaterialEntry
-import com.immerlex.core.material.MaterialRepository
+import com.immerlex.core.material.LookupResult
+import com.immerlex.core.material.WordLookup
 import com.immerlex.core.quiz.QuizMaterialPrep
 import com.immerlex.core.quiz.QuizMode
 import com.immerlex.core.quiz.QuizQuestion
@@ -17,6 +15,7 @@ import com.immerlex.core.quiz.QuizRunStore
 import com.immerlex.core.quiz.QuizService
 import com.immerlex.core.quiz.QuizSession
 import com.immerlex.core.quiz.QuizStage
+import com.immerlex.core.quiz.QuizType
 import com.immerlex.core.settings.AppPreferences
 import com.immerlex.core.tricky.TrickyRepository
 import java.time.Instant
@@ -70,8 +69,8 @@ data class QuizState(
      * null 只在到期组与补测组出现：那几个词要查库才知道，数出来之前那颗按钮先不摆。
      */
     val reviewCount: Int? = null,
-    /** 答题之后点题干那个词查到的词典条目；null 就是没开着。测验里只查，不动词库。 */
-    val lookup: DictEntry? = null,
+    /** 答题时点题干里的一个词查到的结果；null 就是没开着。查词只读，不动词库与记录。 */
+    val lookup: LookupResult? = null,
 ) {
     val answered: Boolean get() = chosen != null || doubt
     val isLast: Boolean get() = total > 0 && index >= total - 1
@@ -96,8 +95,9 @@ data class QuizState(
         streak = if (practice) streak else 0,
     )
 
-    /** 换下一题：上一题的选择与"不确定"都该清掉。 */
-    fun fresh(): QuizState = copy(chosen = null, correct = false, doubt = false, retirement = null)
+    /** 换下一题：上一题的选择、"不确定"与查词结果都该清掉。 */
+    fun fresh(): QuizState =
+        copy(chosen = null, correct = false, doubt = false, retirement = null, lookup = null)
 }
 
 /**
@@ -111,8 +111,7 @@ class QuizViewModel(
     private val resume: QuizResumeStore,
     private val tricky: TrickyRepository,
     private val runs: QuizRunStore,
-    private val dictionary: DictionarySource,
-    private val material: MaterialRepository,
+    private val lookup: WordLookup,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(QuizState())
@@ -164,24 +163,28 @@ class QuizViewModel(
     }
 
     /**
-     * 答完之后点题干里那个词：查一次词典，素材随卡现读。答案是四选一，
-     * 先答再查才不会把答案递到眼前；查不到就什么都不弹。
+     * 点题干里的某一段文字：认出它是不是一个已知短语，再查一次。
+     * 只有句子挖空与英文释义选词开放这件事——这两种题的考点是那个空、是目标词，
+     * 题干里其余的英文默认是看得懂的，答之前就该能查；其余题型的题干本身就是考点。
+     * 目标词面整段挡掉：点它等于把答案递到眼前。查不到也弹一张卡，明说"没查到"。
      */
-    fun lookupWord(word: String) {
-        if (!_state.value.answered) return
-        val clean = word.trim().lowercase()
-        if (clean.isEmpty()) return
+    fun lookupAt(offset: Int) {
+        val current = _state.value
+        if (current.phase != QuizPhase.QUESTION) return
+        val question = current.question ?: return
+        if (question.type != QuizType.CLOZE && question.type != QuizType.DEFINITION) return
         viewModelScope.launch {
-            val entry = withContext(Dispatchers.IO) { dictionary.lookup(clean) } ?: return@launch
-            _state.value = _state.value.copy(lookup = entry)
+            val query = lookup.phraseAt(question.prompt, offset, listOf(question.word)) ?: return@launch
+            val result = lookup.lookup(query)
+            if (_state.value.question?.wordId == question.wordId) {
+                _state.value = _state.value.copy(lookup = result)
+            }
         }
     }
 
     fun closeLookup() {
         _state.value = _state.value.copy(lookup = null)
     }
-
-    suspend fun materialFor(word: String): MaterialEntry? = material.peek(word)
 
     /** 「不确定」按答错走：翻开答案、排进末尾重练、记一次忘了。 */
     fun doubt() {
@@ -395,6 +398,7 @@ class QuizViewModel(
             phase = QuizPhase.DONE,
             question = null,
             practice = false,
+            lookup = null,
             missed = wrong.map { it.word }.sortedBy { it.lowercase() },
             record = null,
             reviewCount = if (asksReview) null else 0,

@@ -2,6 +2,7 @@ package com.immerlex.feature.quiz
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,10 +24,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.immerlex.app.R
@@ -48,7 +55,7 @@ internal fun QuestionBody(
     onMarkTricky: () -> Unit,
     onRetire: () -> Unit,
     onNext: () -> Unit,
-    onLookup: (String) -> Unit,
+    onLookup: (Int) -> Unit,
 ) {
     val question = state.question ?: return
     val speaker = rememberWordSpeaker()
@@ -145,13 +152,15 @@ private fun PromptCard(
     question: QuizQuestion,
     answered: Boolean,
     speaker: WordSpeaker,
-    onLookup: (String) -> Unit,
+    onLookup: (Int) -> Unit,
 ) {
     // 念得出题干里的英文、又不会先把答案说出来，才给这个按钮。
     val speakable = question.type == QuizType.EN_ZH || answered
     val unusable = speaker.problem == SpeechProblem.NoEngine || speaker.problem == SpeechProblem.NoEnglish
-    // 题干就是那个词时才点得动：答完点它查词典，答之前点开就等于把答案递到眼前。
-    val lookupable = answered && question.type == QuizType.EN_ZH
+    // 挖空与释义选词的题干是一整句：考点是那个空、是目标词，题干里其余英文默认看得懂，
+    // 所以答之前就能点词查。其余题型的题干本身就是考点，点开等于把答案递到眼前，不给点。
+    val lookupable = question.type == QuizType.CLOZE || question.type == QuizType.DEFINITION
+    var layout by remember(question.wordId) { mutableStateOf<TextLayoutResult?>(null) }
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -167,7 +176,18 @@ private fun PromptCard(
                     question.prompt,
                     modifier = Modifier
                         .weight(1f)
-                        .then(if (lookupable) Modifier.clickable { onLookup(question.word) } else Modifier),
+                        .then(
+                            if (lookupable) {
+                                Modifier.pointerInput(question.wordId) {
+                                    detectTapGestures { position ->
+                                        layout?.let { onLookup(it.getOffsetForPosition(position)) }
+                                    }
+                                }
+                            } else {
+                                Modifier
+                            },
+                        ),
+                    onTextLayout = { layout = it },
                     style = if (isHeadwordPrompt(question.type)) {
                         MaterialTheme.typography.headlineMedium
                     } else {

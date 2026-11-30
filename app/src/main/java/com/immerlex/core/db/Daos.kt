@@ -12,6 +12,10 @@ interface WordDao {
     @Query("SELECT * FROM words WHERE word = :word LIMIT 1")
     suspend fun findByWord(word: String): WordEntity?
 
+    /** 查词用：点的是任意一段文字里的词，大小写不该让词库里的那一行查不到。 */
+    @Query("SELECT * FROM words WHERE word = :word COLLATE NOCASE LIMIT 1")
+    suspend fun findByWordNoCase(word: String): WordEntity?
+
     @Query("SELECT * FROM words WHERE word IN (:words)")
     suspend fun findByWords(words: List<String>): List<WordEntity>
 
@@ -211,7 +215,7 @@ interface ReviewLogDao {
     /** 今天被哪个入口测过一遍：「今日复习」只认测验自己写下的记录，阅读页点词不算。 */
     @Query(
         "SELECT DISTINCT wordId FROM review_logs " +
-            "WHERE source = :quizSource AND reviewEpochSec >= :sinceSec",
+            "WHERE kind IN ('recall', 'attempt') AND source = :quizSource AND reviewEpochSec >= :sinceSec",
     )
     suspend fun quizzedWordIdsSince(quizSource: String, sinceSec: Long): List<Long>
 

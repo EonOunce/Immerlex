@@ -118,6 +118,7 @@ fun ImmerlexRoot() {
                 aiConfig = container::aiConfig,
                 notifier = container.generationNotifier,
                 boundary = container.dayBoundary,
+                lookup = container.wordLookup,
             )
         }
         initializer {
@@ -138,8 +139,7 @@ fun ImmerlexRoot() {
                 resume = container.quizResumeStore,
                 tricky = container.trickyRepository,
                 runs = container.quizRunStore,
-                dictionary = container.dictionary,
-                material = container.materialRepository,
+                lookup = container.wordLookup,
             )
         }
         initializer {

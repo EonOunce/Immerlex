@@ -13,9 +13,11 @@ import com.immerlex.core.db.DailyLoopDao
 import com.immerlex.core.db.DailyLoopEntity
 import com.immerlex.core.db.KIND_SERIAL
 import com.immerlex.core.db.KIND_SHORT
+import com.immerlex.core.db.LOG_KIND_ATTEMPT
 import com.immerlex.core.db.LOG_KIND_LEARN
 import com.immerlex.core.db.LOG_KIND_RECALL
 import com.immerlex.core.db.LOG_SOURCE_READER
+import com.immerlex.core.db.MaterialPhraseRow
 import com.immerlex.core.db.QuizMaterialDao
 import com.immerlex.core.db.QuizMaterialEntity
 import com.immerlex.core.db.QuizRunDao
@@ -48,6 +50,7 @@ internal class FakeWordDao : WordDao {
     private var nextId = 1L
 
     override suspend fun findByWord(word: String) = items.values.find { it.word == word }
+    override suspend fun findByWordNoCase(word: String) = items.values.find { it.word.equals(word, ignoreCase = true) }
     override suspend fun findByWords(words: List<String>) = items.values.filter { it.word in words }
     override suspend fun findById(id: Long) = items[id]
     override suspend fun findByIds(ids: List<Long>) = ids.mapNotNull { items[it] }
@@ -126,7 +129,10 @@ internal class FakeReviewLogDao : ReviewLogDao {
         .distinct()
 
     override suspend fun quizzedWordIdsSince(quizSource: String, sinceSec: Long) = items
-        .filter { it.source == quizSource && it.reviewEpochSec >= sinceSec }
+        .filter {
+            (it.kind == LOG_KIND_RECALL || it.kind == LOG_KIND_ATTEMPT) &&
+                it.source == quizSource && it.reviewEpochSec >= sinceSec
+        }
         .map { it.wordId }
         .distinct()
 
@@ -205,6 +211,11 @@ internal class FakeQuizMaterialDao : QuizMaterialDao {
     override suspend fun all() = items.values.sortedBy { it.word }
 
     override suspend fun allWords() = items.keys.sorted()
+
+    override suspend fun phraseRows() =
+        items.values.filter { it.collocations != "[]" }
+            .sortedBy { it.word }
+            .map { MaterialPhraseRow(it.word, it.collocations) }
 }
 
 /** 做完一组的留底表：只追加，最近几组按完成时刻往回排。 */

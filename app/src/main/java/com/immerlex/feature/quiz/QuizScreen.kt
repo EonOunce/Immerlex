@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.immerlex.app.R
-import com.immerlex.app.ui.DictionaryCardDialog
+import com.immerlex.app.ui.LookupCardDialog
 import com.immerlex.app.ui.ImmerlexColors
 import com.immerlex.app.ui.KeyCapture
 import com.immerlex.app.ui.LocalAccent
@@ -111,19 +111,14 @@ fun QuizScreen(vm: QuizViewModel, keyMap: KeyMap, onExit: () -> Unit) {
                         onMarkTricky = vm::markTricky,
                         onRetire = vm::retire,
                         onNext = vm::next,
-                        onLookup = vm::lookupWord,
+                        onLookup = vm::lookupAt,
                     )
                     QuizPhase.DONE -> ResultBody(state, onExit, vm::again, vm::review)
                     QuizPhase.ERROR -> ErrorBody(vm::retry, onExit)
                 }
             }
-            state.lookup?.let { entry ->
-                DictionaryCardDialog(
-                    entry = entry,
-                    loadMaterial = vm::materialFor,
-                    onAdd = null,
-                    onDismiss = vm::closeLookup,
-                )
+            state.lookup?.let { result ->
+                LookupCardDialog(result = result, onDismiss = vm::closeLookup)
             }
         }
     }

@@ -45,6 +45,10 @@ class MaterialRepository(
 ) {
     private val material get() = db.quizMaterialDao()
 
+    /** 短语目录建一次就留着：素材几千行，点一个词就重扫一遍太亏。导入之后清空重建。 */
+    @Volatile
+    private var catalog: PhraseCatalog? = null
+
     suspend fun count(): Int = material.count()
 
     /** 整表倒出来，拿到另一台机器就能原样导入。 */
@@ -72,6 +76,7 @@ class MaterialRepository(
             dictionary.lookup(it)?.translation.orEmpty()
         }
         db.withTransaction { changed.chunked(WRITE_CHUNK).forEach { material.upsertAll(it) } }
+        catalog = null
         ImportOutcome.Imported(
             written = changed.size,
             added = changed.count { it.word !in existing },
@@ -83,6 +88,23 @@ class MaterialRepository(
     /** 词典卡问的是"这个词已经有什么素材"。没有那一行就回 null，界面不编。 */
     suspend fun peek(word: String): MaterialEntry? = withContext(Dispatchers.IO) {
         material.byWords(listOf(wordSurface(word))).firstOrNull()?.let(MaterialPack::entryOf)
+    }
+
+    /**
+     * 短语识别认得的东西：素材里的多词词面（in case of 这类考研词），
+     * 加上每个词名下的真实搭配（take measures）。搭配带中文，多词词面不带。
+     */
+    suspend fun phraseCatalog(): PhraseCatalog = withContext(Dispatchers.IO) {
+        catalog ?: buildCatalog().also { catalog = it }
+    }
+
+    private suspend fun buildCatalog(): PhraseCatalog {
+        val phrases = ArrayList<KnownPhrase>()
+        material.allWords().filter { it.contains(' ') }.forEach { phrases += KnownPhrase(it) }
+        material.phraseRows().forEach { row ->
+            MaterialPack.collocationsOf(row.collocations).forEach { phrases += KnownPhrase(it.en, it.zh) }
+        }
+        return PhraseCatalog(phrases)
     }
 
     private suspend fun current(entries: List<MaterialEntry>) =

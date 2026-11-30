@@ -379,6 +379,50 @@ class QuizServiceTest {
     }
 
     @Test
+    fun matchDrawsEvenlyFromDueReviewAndEarly() = runBlocking {
+        val (service, words, logs) = parts()
+        // 今天到期 6 个词、分 2 段 → 一段 3 对。
+        val dueOldest = seedDue(words, logs, "harbour", daysOverdue = 3)
+        seedDue(words, logs, "kiln", daysOverdue = 2)
+        listOf("pebble", "lantern", "velvet", "orchard").forEach { seedDue(words, logs, it) }
+
+        val review = seedFuture(words, logs, "balcony")
+        logs.insert(quizLog(review, LOG_KIND_ATTEMPT, Rating.GOOD, now.minusSeconds(600)))
+        seedFuture(words, logs, "estate")
+        seedFuture(words, logs, "meadow")
+        seedFuture(words, logs, "whisper")
+
+        val ids = service.planMatch(now, dailyNewLimit = 10, segments = 2, seed = 1)
+            .boards.flatMap { it.left }.map { it.wordId }
+
+        assertEquals("总数仍是一整段", 3, ids.size)
+        assertTrue("到期词最该被看见", dueOldest in ids)
+        assertTrue("今日复习也要上桌", review in ids)
+        assertTrue(
+            "提前复习补上第三对",
+            ids.any { it != dueOldest && it != review },
+        )
+    }
+
+    @Test
+    fun anEmptyMatchSourceHandsItsShareToTheOthers() = runBlocking {
+        val (service, words, logs) = parts()
+        val dueOldest = seedDue(words, logs, "harbour", daysOverdue = 3)
+        val dueSecond = seedDue(words, logs, "kiln", daysOverdue = 2)
+        listOf("pebble", "lantern", "velvet", "orchard").forEach { seedDue(words, logs, it) }
+        seedFuture(words, logs, "meadow")
+        seedFuture(words, logs, "whisper")
+
+        // 今天没有「今日复习」的词：它那两个半对由到期词与提前复习分掉。
+        val ids = service.planMatch(now, dailyNewLimit = 10, segments = 2, seed = 1)
+            .boards.flatMap { it.left }.map { it.wordId }
+
+        assertEquals(3, ids.size)
+        assertTrue(ids.containsAll(listOf(dueOldest, dueSecond)))
+        assertTrue("提前复习仍然有一席", ids.any { it != dueOldest && it != dueSecond })
+    }
+
+    @Test
     fun onlyAFirstTryMatchWritesARecognition() = runBlocking {
         val (service, words, logs) = parts()
         val id = words.insert(word("kiln"))

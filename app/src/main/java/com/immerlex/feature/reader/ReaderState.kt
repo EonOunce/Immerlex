@@ -26,6 +26,9 @@ data class BookOption(
 /** 刚记下的一条，可以撤销几秒；[word] 让按钮写清楚撤的是哪个词。 */
 data class UndoPrompt(val logId: Long, val kind: String, val word: String)
 
+/** 点开的那个词在这句里还属于一条已知短语：短语本身与它的中文，给词卡多一行。 */
+data class PhraseHint(val phrase: String, val meaning: String)
+
 data class ReaderState(
     val loading: Boolean = true,
     val hasChapter: Boolean = false,
@@ -41,6 +44,8 @@ data class ReaderState(
     val mode: ReaderMode = ReaderMode.LEARN,
     val chapters: List<ChapterOption> = emptyList(),
     val selected: ReaderWord? = null,
+    /** 点开的词在这句里认出来的一条已知短语（take measures 这类）；认不出就是 null。 */
+    val phrase: PhraseHint? = null,
     /** 键盘上下键停在正文第几个词（第 0 个是最前面那个）；空表示还没用键盘选过。 */
     val cursor: Int? = null,
     val access: WordAccess = WordAccess.ViewOnly,
@@ -98,6 +103,7 @@ internal fun ReaderState.showing(
     cursor = null,
     access = WordAccess.ViewOnly,
     previews = emptyList(),
+    phrase = null,
     marks = ReaderMarks(),
     marksAtSec = 0,
     tricky = null,
@@ -116,6 +122,37 @@ internal fun ReaderState.cardClosed() = copy(
     selected = null,
     access = WordAccess.ViewOnly,
     previews = emptyList(),
+    phrase = null,
     tricky = null,
     graded = false,
 )
+
+/**
+ * 第 [index] 个词所在段落的纯文本，以及它在段落里的字符偏移（落在词中间）。
+ * 短语识别要拿整句上下文：只给一个词，认不出它前面那两个词是不是搭配。
+ */
+internal fun ReaderState.phraseWindow(index: Int): Pair<String, Int>? {
+    var seen = -1
+    for (paragraph in blocks) {
+        val text = buildString {
+            paragraph.forEach { segment ->
+                when (segment) {
+                    is ReaderSegment.Text -> append(segment.value)
+                    is ReaderSegment.Word -> append(segment.word.lookup)
+                }
+            }
+        }
+        var offset = 0
+        for (segment in paragraph) {
+            when (segment) {
+                is ReaderSegment.Text -> offset += segment.value.length
+                is ReaderSegment.Word -> {
+                    seen += 1
+                    if (seen == index) return text to (offset + segment.word.lookup.length / 2)
+                    offset += segment.word.lookup.length
+                }
+            }
+        }
+    }
+    return null
+}

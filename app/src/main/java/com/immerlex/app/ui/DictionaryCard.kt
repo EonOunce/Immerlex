@@ -24,6 +24,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.immerlex.app.R
 import com.immerlex.core.dict.DictEntry
+import com.immerlex.core.material.LookupResult
 import com.immerlex.core.material.MaterialEntry
 
 /**
@@ -117,4 +118,76 @@ private fun MaterialLines(material: MaterialEntry) {
             color = ImmerlexColors.Meta,
         )
     }
+}
+
+/**
+ * 查词卡：测验里点了题干的一个词（或它所在的那条短语）之后看到的那一张。
+ * 词库、ECDICT、素材三处已经由 [com.immerlex.core.material.WordLookup] 合成一份结果，
+ * 这里只管摆出来；查不到就直说，不弹一张空白卡。
+ */
+@Composable
+fun LookupCardDialog(result: LookupResult, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(result.query, style = MaterialTheme.typography.titleLarge)
+                if (result.phonetic.isNotEmpty()) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(result.phonetic, color = ImmerlexColors.Meta)
+                }
+            }
+        },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+                if (!result.found) {
+                    Text(stringResource(R.string.lookup_not_found, result.query), color = ImmerlexColors.Meta)
+                } else {
+                    if (result.translation.isNotEmpty()) {
+                        Text(result.translation)
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    if (result.definition.isNotEmpty()) {
+                        Text(
+                            result.definition,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    if (result.example.isNotEmpty()) {
+                        Text(result.example, style = MaterialTheme.typography.bodyMedium)
+                        if (result.exampleZh.isNotEmpty()) {
+                            Text(result.exampleZh, style = MaterialTheme.typography.bodyMedium, color = ImmerlexColors.Meta)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    if (result.collocations.isNotEmpty()) {
+                        Text(
+                            stringResource(
+                                R.string.bank_dict_collocations,
+                                result.collocations.joinToString(" · ") { it.en },
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ImmerlexColors.Meta,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    if (result.confusables.isNotEmpty()) {
+                        Text(
+                            stringResource(
+                                R.string.bank_dict_confusables,
+                                result.confusables.joinToString(" · ") { it.word },
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ImmerlexColors.Meta,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
+        },
+    )
 }

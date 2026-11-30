@@ -18,6 +18,8 @@ import com.immerlex.core.db.ReadingPositionDao
 import com.immerlex.core.db.ReviewLogDao
 import com.immerlex.core.db.WordDao
 import com.immerlex.core.fsrs.Rating
+import com.immerlex.core.material.WordLookup
+import com.immerlex.core.material.normalizeSurface
 import com.immerlex.core.notify.GenerationNotifier
 import com.immerlex.core.reader.ChapterResolver
 import com.immerlex.core.reader.ReaderWord
@@ -47,6 +49,7 @@ class ReaderViewModel(
     private val generator: ChapterGenerator,
     private val aiConfig: () -> AiConfig,
     private val notifier: GenerationNotifier,
+    private val lookup: WordLookup,
     boundary: DayBoundary,
 ) : ViewModel() {
 
@@ -171,6 +174,7 @@ class ReaderViewModel(
             cursor = index ?: _state.value.cursor,
             access = access,
             previews = previews,
+            phrase = null,
             tricky = null,
             graded = false,
         )
@@ -179,6 +183,22 @@ class ReaderViewModel(
         if (_state.value.selected?.lookup?.trim()?.lowercase() == key) {
             _state.value = _state.value.copy(tricky = card)
         }
+        // 短语识别要整句：index 为空（从易混卡跳过来的词）就没有原位上下文，认不出也好。
+        val hint = index?.let { at -> phraseHintAt(at, word) }
+        if (hint != null && _state.value.selected?.lookup?.trim()?.lowercase() == key) {
+            _state.value = _state.value.copy(phrase = hint)
+        }
+    }
+
+    /** 点中的词如果落在某条已知短语里（take measures 这类），把那一条连同它的中文捞出来。 */
+    private suspend fun phraseHintAt(index: Int, word: ReaderWord): PhraseHint? {
+        val (text, offset) = _state.value.phraseWindow(index) ?: return null
+        val query = lookup.phraseAt(text, offset) ?: return null
+        // 就是一个词、没有短语：词卡上已经写着它自己的释义，再挂一行是重复。
+        if (normalizeSurface(query) == normalizeSurface(word.lookup)) return null
+        val result = lookup.lookup(query)
+        val meaning = result.translation.ifBlank { result.definition }
+        return if (meaning.isBlank()) null else PhraseHint(result.query, meaning)
     }
 
     fun toggleTricky() {
