@@ -113,7 +113,7 @@ internal fun InfoSection(title: String, text: String) {
 
 /** 只通往另一页的那一节：折不起也展不开，右边一个箭头。 */
 @Composable
-internal fun NavSection(title: String, onClick: () -> Unit) {
+internal fun NavSection(title: String, onClick: () -> Unit, summary: String = "") {
     Row(
         modifier = Modifier.fillMaxWidth().capsule(radius = 20.dp)
             .clickable(onClick = onClick)
@@ -126,6 +126,16 @@ internal fun NavSection(title: String, onClick: () -> Unit) {
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
         )
+        if (summary.isNotBlank()) {
+            Text(
+                summary,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
         Icon(
             Icons.Filled.KeyboardArrowRight,
             contentDescription = null,

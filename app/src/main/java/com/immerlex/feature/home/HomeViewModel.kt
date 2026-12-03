@@ -2,6 +2,7 @@ package com.immerlex.feature.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.immerlex.core.corpus.CorpusRepository
 import com.immerlex.core.db.ChapterDao
 import com.immerlex.core.quiz.QuizMode
 import com.immerlex.core.quiz.QuizResumeStore
@@ -44,6 +45,7 @@ data class HomeState(
     val earlyCount: Int = 0,
     val trickyCount: Int = 0,
     val matchPairs: Int = 0,
+    val sentencePlayable: Int = 0,
     val roomMet: Boolean = false,
     val roomName: String = "",
     val roomLine: String = "",
@@ -63,6 +65,7 @@ class HomeViewModel(
     private val chapterDao: ChapterDao,
     private val prefs: AppPreferences,
     private val roommate: RoommateService,
+    private val corpus: CorpusRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(HomeState())
@@ -91,6 +94,7 @@ class HomeViewModel(
         val room = roommate.hook(now)
         val segments = prefs.quizSegments
         val today = quiz.todayTotal(now, limit)
+        val sentencePlayable = corpus.stats().playable
         _state.value = HomeState(
             loading = false,
             due = info.dueCount,
@@ -121,6 +125,7 @@ class HomeViewModel(
             trickyCount = quizCount(quiz.trickyCandidates(now).size, today, segments),
             // 连连看与「今日测验」同一批词，数的是这一段能摆几对（凑不满一对就不出现）。
             matchPairs = quiz.matchPairCount(now, limit, segments),
+            sentencePlayable = sentencePlayable,
             roomMet = room.met,
             roomName = room.name,
             roomLine = room.line,

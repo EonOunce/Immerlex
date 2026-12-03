@@ -7,6 +7,9 @@ import android.database.sqlite.SQLiteDatabase
 
 class EcdictDictionary private constructor(private val db: SQLiteDatabase) : DictionarySource {
 
+    @Volatile
+    private var syllabus: Set<String>? = null
+
     override fun lookup(word: String): DictEntry? {
         db.rawQuery(
             "SELECT phonetic, translation, definition FROM dict WHERE word = ?",
@@ -46,12 +49,35 @@ class EcdictDictionary private constructor(private val db: SQLiteDatabase) : Dic
         return found
     }
 
+    /**
+     * 带**任一**考纲标签（zk / gk / cet4 / cet6 / ky / toefl / ielts / gre）的词一次读全，缓存住。
+     * 长难句导入要拿它判"这句有几个生词"，一篇几百句不能每句查一遍；
+     * 缓存是整份只读快照，词典本身是 asset 里的静态库，不会变。
+     *
+     * 只取 `ky` 那 4,799 词是不够的：真实外刊里 `summer` `body` `who` 全都不在考研表内，
+     * 于是句句话都被判成生词、没有一句可练。带标签的一共 14,133 词，覆盖几乎所有常规词。
+     */
+    fun syllabusWords(): Set<String> {
+        syllabus?.let { return it }
+        val found = LinkedHashSet<String>(SYLLABUS_PREALLOC)
+        db.rawQuery(
+            // 标签列里混着空格与逗号，判"有没有标签"只看它非空；具体是哪份大纲不参与。
+            "SELECT word FROM dict WHERE COALESCE(tag, '') <> ''",
+            emptyArray(),
+        ).use { c ->
+            while (c.moveToNext()) c.getString(0)?.lowercase()?.let { found += it }
+        }
+        syllabus = found
+        return found
+    }
+
     fun close() = db.close()
 
     companion object {
         const val ASSET_NAME = "ecdict-lite.db"
 
         private const val PREALLOC = 64
+        private const val SYLLABUS_PREALLOC = 15_000
 
         fun openFromAssets(context: Context): EcdictDictionary {
             val target = File(context.getDatabaseFileDir(), ASSET_NAME)

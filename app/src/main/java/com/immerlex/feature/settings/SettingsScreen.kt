@@ -34,17 +34,21 @@ import com.immerlex.app.ui.RootHandledInsets
 import com.immerlex.app.ui.accentLabel
 import com.immerlex.app.ui.textFor
 import com.immerlex.core.quiz.QuizRound
+import com.immerlex.feature.sentence.CorpusViewModel
 
 @Composable
 fun SettingsScreen(
     vm: SettingsViewModel,
     material: MaterialViewModel,
+    corpus: CorpusViewModel,
     onOpenBible: () -> Unit,
     onOpenKeyboard: () -> Unit,
+    onOpenCorpus: () -> Unit,
     onOpenAbout: () -> Unit,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val materialState by material.state.collectAsStateWithLifecycle()
+    val corpusState by corpus.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
     val opened = rememberSaveable { mutableStateOf<String?>(SECTION_BACKUP) }
@@ -146,6 +150,16 @@ fun SettingsScreen(
             ) {
                 AiSection(state, vm)
             }
+
+            NavSection(
+                stringResource(R.string.settings_corpus_section),
+                onOpenCorpus,
+                summary = stringResource(
+                    R.string.settings_summary_corpus,
+                    corpusState.stats.articles,
+                    corpusState.stats.sentences,
+                ),
+            )
 
             InfoSection(
                 stringResource(R.string.settings_bank_section),

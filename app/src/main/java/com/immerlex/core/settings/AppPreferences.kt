@@ -175,6 +175,14 @@ class AppPreferences(context: Context) {
         get() = prefs.getString(KEY_MATERIAL_URL, PRESET_MATERIAL_URL).orEmpty()
         set(value) = prefs.edit().putString(KEY_MATERIAL_URL, value.trim()).apply()
 
+    /**
+     * Guardian 那条导入路只在用户当面确认过"这把 key 是我自己的、只非商用"之后才走。
+     * 这台机器确认过一次就够了，不必每次问；换机重装会再问一次。
+     */
+    var guardianTermsAccepted: Boolean
+        get() = prefs.getBoolean(KEY_GUARDIAN_OK, false)
+        set(value) = prefs.edit().putBoolean(KEY_GUARDIAN_OK, value).apply()
+
     companion object {
         const val DEFAULT_NEW_LIMIT = 25
         const val DEFAULT_REMINDER_MINUTE = 20 * 60 + 30
@@ -200,6 +208,7 @@ class AppPreferences(context: Context) {
         private const val KEY_BACKUP_ON = "backup_enabled"
         private const val KEY_DEVICE = "device_name"
         private const val KEY_MATERIAL_URL = "material_manifest_url"
+        private const val KEY_GUARDIAN_OK = "guardian_terms_ok"
         private const val KEY_KEY_BINDINGS = "key_bindings"
     }
 }

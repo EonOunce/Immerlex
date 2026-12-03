@@ -381,6 +381,87 @@ val MIGRATION_19_20 = object : Migration(19, 20) {
     }
 }
 
+/**
+ * v20 -> v21：外刊语料六张表。全部是新表，老数据一个字都不碰。
+ *
+ * 文章 → 句子 → token / chunk 三层，加上每句一行的练习进度与"问为什么"的解释缓存。
+ * 句子、token、chunk、进度、解释都挂 ``ON DELETE CASCADE``：删掉一篇文章就该把整棵子树清干净，
+ * 否则再导入同一个网址会撞上 ``idx_corpus_article_source`` 却删不掉旧句子。
+ * **级联要真的生效还得开外键**，那一步在 [ImmerlexDatabase.FOREIGN_KEYS] 里做——
+ * SQLite 默认是关的，Room 只把子句写进 schema。
+ *
+ * `idx_corpus_token_sentence` 是指向句子外键的索引，Room 的 schema 校验会要求它存在。
+ */
+val MIGRATION_20_21 = object : Migration(20, 21) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `corpus_article` (`id` INTEGER PRIMARY KEY AUTOINCREMENT " +
+                "NOT NULL, `sourceType` TEXT NOT NULL, `sourceKey` TEXT NOT NULL, `title` TEXT NOT NULL, " +
+                "`source` TEXT NOT NULL DEFAULT '', `url` TEXT NOT NULL DEFAULT '', " +
+                "`publishedAtSec` INTEGER, `importedAtSec` INTEGER NOT NULL, " +
+                "`licenseNote` TEXT NOT NULL DEFAULT '', `contentHash` TEXT NOT NULL)",
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `idx_corpus_article_source` " +
+                "ON `corpus_article` (`sourceType`, `sourceKey`)",
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `idx_corpus_article_hash` " +
+                "ON `corpus_article` (`contentHash`)",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `corpus_sentence` (`id` INTEGER PRIMARY KEY AUTOINCREMENT " +
+                "NOT NULL, `articleId` INTEGER NOT NULL, `seq` INTEGER NOT NULL, `text` TEXT NOT NULL, " +
+                "`textHash` TEXT NOT NULL, `tokenCount` INTEGER NOT NULL, " +
+                "`hasClause` INTEGER NOT NULL DEFAULT 0, `lastUsedAtSec` INTEGER, " +
+                "`updatedAtSec` INTEGER NOT NULL, " +
+                "FOREIGN KEY(`articleId`) REFERENCES `corpus_article`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE CASCADE)",
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `idx_corpus_sentence_seq` " +
+                "ON `corpus_sentence` (`articleId`, `seq`)",
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `idx_corpus_sentence_text` " +
+                "ON `corpus_sentence` (`articleId`, `textHash`)",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `corpus_token` (`lemma` TEXT NOT NULL, " +
+                "`sentenceId` INTEGER NOT NULL, `surface` TEXT NOT NULL, " +
+                "PRIMARY KEY(`lemma`, `sentenceId`, `surface`), " +
+                "FOREIGN KEY(`sentenceId`) REFERENCES `corpus_sentence`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE CASCADE)",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `idx_corpus_token_lemma` ON `corpus_token` (`lemma`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `idx_corpus_token_sentence` ON `corpus_token` (`sentenceId`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `corpus_chunk` (`sentenceId` INTEGER NOT NULL, " +
+                "`seq` INTEGER NOT NULL, `text` TEXT NOT NULL, `kind` TEXT NOT NULL, " +
+                "`wordCount` INTEGER NOT NULL, PRIMARY KEY(`sentenceId`, `seq`), " +
+                "FOREIGN KEY(`sentenceId`) REFERENCES `corpus_sentence`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE CASCADE)",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `corpus_practice` (`sentenceId` INTEGER NOT NULL, " +
+                "`visits` INTEGER NOT NULL DEFAULT 0, `solves` INTEGER NOT NULL DEFAULT 0, " +
+                "`firstLookupCount` INTEGER NOT NULL DEFAULT -1, " +
+                "`lastLookupCount` INTEGER NOT NULL DEFAULT -1, " +
+                "`firstAtSec` INTEGER NOT NULL DEFAULT 0, `lastAtSec` INTEGER NOT NULL DEFAULT 0, " +
+                "PRIMARY KEY(`sentenceId`), " +
+                "FOREIGN KEY(`sentenceId`) REFERENCES `corpus_sentence`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE CASCADE)",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `corpus_explain` (`sentenceId` INTEGER NOT NULL, " +
+                "`signature` TEXT NOT NULL, `text` TEXT NOT NULL, `createdAtSec` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`sentenceId`, `signature`), " +
+                "FOREIGN KEY(`sentenceId`) REFERENCES `corpus_sentence`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE CASCADE)",
+        )
+    }
+}
+
 val MIGRATIONS = arrayOf(
     MIGRATION_1_2,
     MIGRATION_2_3,
@@ -401,4 +482,5 @@ val MIGRATIONS = arrayOf(
     MIGRATION_17_18,
     MIGRATION_18_19,
     MIGRATION_19_20,
+    MIGRATION_20_21,
 )

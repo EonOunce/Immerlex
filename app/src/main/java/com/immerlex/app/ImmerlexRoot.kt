@@ -40,6 +40,10 @@ import com.immerlex.feature.wordbank.WordBankRepository
 import com.immerlex.feature.wordbank.WordBankScreen
 import com.immerlex.feature.reader.ReaderScreen
 import com.immerlex.feature.reader.ReaderViewModel
+import com.immerlex.feature.sentence.CorpusScreen
+import com.immerlex.feature.sentence.CorpusViewModel
+import com.immerlex.feature.sentence.SentenceScreen
+import com.immerlex.feature.sentence.SentenceViewModel
 import com.immerlex.feature.settings.AboutScreen
 import com.immerlex.feature.settings.BibleScreen
 import com.immerlex.feature.settings.BibleViewModel
@@ -61,6 +65,8 @@ private const val ROUTE_TRICKY = "tricky"
 private const val ROUTE_KEYBOARD = "keyboard"
 private const val ROUTE_QUIZ = "quiz/{mode}"
 private const val ROUTE_MATCH = "match"
+private const val ROUTE_CORPUS = "corpus"
+private const val ROUTE_SENTENCE = "sentence"
 
 private fun quizRoute(mode: QuizMode): String = "quiz/${mode.name}"
 
@@ -130,6 +136,7 @@ fun ImmerlexRoot() {
                 chapterDao = container.db.chapterDao(),
                 prefs = container.prefs,
                 roommate = container.roommateService,
+                corpus = container.corpusRepository,
             )
         }
         initializer {
@@ -164,6 +171,21 @@ fun ImmerlexRoot() {
                 runs = container.quizRunStore,
             )
         }
+        initializer {
+            CorpusViewModel(
+                repo = container.corpusRepository,
+                importer = container.corpusImporter,
+                guardianKeyStore = container.guardianKeyStore,
+                prefs = container.prefs,
+            )
+        }
+        initializer {
+            SentenceViewModel(
+                session = container.corpusSessionService,
+                explain = container.corpusExplainService,
+                lookup = container.wordLookup,
+            )
+        }
     }
 
     val appearance by container.prefs.appearance.collectAsStateWithLifecycle()
@@ -184,9 +206,10 @@ fun ImmerlexRoot() {
             }
         }
 
-        // 测验与连连看都是一段要连着做完的事：底栏一露出来，切走就等于把这一组丢在身后，
+        // 测验、连连看、长难句都是一段要连着做完的事：底栏一露出来，切走就等于把这一组丢在身后，
         // 回来还得重新找入口。它们各有返回键，那里才是离开的路。
-        val showBottomBar = currentRoute != ROUTE_QUIZ && currentRoute != ROUTE_MATCH
+        val showBottomBar =
+            currentRoute != ROUTE_QUIZ && currentRoute != ROUTE_MATCH && currentRoute != ROUTE_SENTENCE
         Scaffold(bottomBar = {
             if (showBottomBar) {
                 AppBottomBar(
@@ -221,6 +244,9 @@ fun ImmerlexRoot() {
                         onStartMatch = {
                             navController.navigate(ROUTE_MATCH) { launchSingleTop = true }
                         },
+                        onStartSentence = {
+                            navController.navigate(ROUTE_SENTENCE) { launchSingleTop = true }
+                        },
                         onOpenRoom = {
                             navController.navigate(ROUTE_ROOM) { launchSingleTop = true }
                         },
@@ -250,11 +276,14 @@ fun ImmerlexRoot() {
                 composable(Destinations.SETTINGS.route) {
                     val vm: SettingsViewModel = viewModel(factory = appViewModelFactory)
                     val material: MaterialViewModel = viewModel(factory = appViewModelFactory)
+                    val corpus: CorpusViewModel = viewModel(factory = appViewModelFactory)
                     SettingsScreen(
                         vm,
                         material,
+                        corpus,
                         onOpenBible = { navController.navigate(ROUTE_BIBLE) { launchSingleTop = true } },
                         onOpenKeyboard = { navController.navigate(ROUTE_KEYBOARD) { launchSingleTop = true } },
+                        onOpenCorpus = { navController.navigate(ROUTE_CORPUS) { launchSingleTop = true } },
                         onOpenAbout = { navController.navigate(ROUTE_ABOUT) { launchSingleTop = true } },
                     )
                 }
@@ -285,6 +314,14 @@ fun ImmerlexRoot() {
                 composable(ROUTE_KEYBOARD) {
                     val vm: KeyboardViewModel = viewModel(factory = appViewModelFactory)
                     KeyboardScreen(vm, onBack = { navController.popBackStack() })
+                }
+                composable(ROUTE_CORPUS) {
+                    val vm: CorpusViewModel = viewModel(factory = appViewModelFactory)
+                    CorpusScreen(vm, onBack = { navController.popBackStack() })
+                }
+                composable(ROUTE_SENTENCE) {
+                    val vm: SentenceViewModel = viewModel(factory = appViewModelFactory)
+                    SentenceScreen(vm, onExit = { navController.popBackStack() })
                 }
                 composable(ROUTE_ABOUT) {
                     AboutScreen(onBack = { navController.popBackStack() })

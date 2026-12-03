@@ -1,0 +1,113 @@
+# 0045 — 长难句练习阶段 5：三条导入（贴一段 / 从网址取 / 从 Guardian 取）
+
+## 背景
+
+阶段 4 把选句、拼装、自写、查词、问为什么接成了能练的一条路，但本机没有语料，
+空态是真的空。阶段 5 要补的是「句子从哪里来」，而且必须是**真实外刊原句、一个字符不改**
+（ADR 0043 的硬约束）。路线文档 §10 定的验收是：
+
+> 5a 纯文本；5b URL（保守抽取、五类错误分开）；5c Guardian API（用户 key、条款确认）
+> 重复导入不加行、导入中断不留半篇、删文章无孤儿、断网可用已导入语料
+
+三条路的共同前提：语料只进本机 Room v21，**不进 APK、不进仓库、不进 release 资产、不上传**。
+
+## 决定
+
+### 1. 三条路共用一个出口，一篇文章一个事务
+
+`core.corpus.CorpusImporter` 是唯一编排者，三条路各自只负责「把来源变成一篇
+`CorpusArticleDraft`」，落库一律走 `CorpusRepository.import`：
+
+- `importText(title, body)` — 别处复制来的正文，来源说不清就照原样收下，`sourceKey` 用正文哈希；
+- `importUrl(rawUrl)` — 取一个网页，只认它自己标出来的正文（见第 3 条）；
+- `importGuardian(key, query)` — 一批文章，逐篇走同一个 `store`，空的 / 没 id 的只记 `skipped`。
+
+一篇的正文 + 句子 + token + 词块在 `withTransaction` 里一起写，中途任何一步抛出都整篇不进，
+所以「导入中断不留半篇」是结构性成立的，不靠事后清理。一批（Guardian）里前面已经收下的照旧
+留下，跟取素材包一样：重试只补没做完的。切句、分词、切块是纯 CPU 活，整体钉在 `Dispatchers.IO`。
+
+**重复判定分两层**：整篇按 `corpus_article.contentHash`（`sha256(normalize(body))`），内容没变
+直接 `AlreadyImported` → 界面报「跳过 N 篇」，一行不加；同一 `sourceKey` 内容变了才在同一事务里
+删旧写新（`replaced`）。另一层在一篇**内部**：`distinctSentences` 按 `sha256(normalize(text))`
+去重，只留第一次出现的那句——`corpus_sentence` 对 `(articleId, textHash)` 有唯一索引，而真实的
+Guardian 页面会把图片说明原样出现两遍，不去重整篇都写不进去（这一点是实跑踩到的，不是预防性设计）。
+
+### 2. 错误通道是一条跨层枚举，中文只在 `app/ui/CorpusMessages.kt` 映射
+
+`CorpusFailure { NOT_CONFIGURED, BAD_URL, UNREACHABLE, TIMEOUT, TLS, HTTP, EMPTY_BODY, UNSUPPORTED, RESPONSE, LOCAL }`
++ `CorpusFetchException`，对外只露 sealed `CorpusSyncOutcome.Stored(added, sentences, skipped, replaced) / Failed(failure, detail)`。
+`guard { }` 把一切包在 IO 上、`CancellationException` 照原样抛出，兜底那一档映射成 `LOCAL`——
+「库写不进去」和「连不上」必须是两句话，不能让人以为是自己网不好。
+
+`HttpCorpusFetcher`：connect 15s / read 60s / call 90s，`followRedirects(true)`，一个链接一次 GET，
+**不静默重试**；`SSLException`→TLS、`SocketTimeoutException`→TIMEOUT、其余连接错→UNREACHABLE。
+
+### 3. URL 抽取保守到「拿不准就拒绝」
+
+`HtmlScanner` 是单遍扫描器而不是 HTML 解析器（不引 Jsoup）：正文只认页面自己标出来的区域
+（`role="main"` / `itemprop="articlebody"` / `data-element="articlebody"` 一类），`SKIP` 标签整棵子树
+丢掉，标题按 `<h1>` → `og:title` / `twitter:title` / `title` meta → `<title>` 逐级退，实体按名字与数字解码。
+
+路线 §3.2 要求五类错误分开说，实走对上的正是这五种：
+非 HTML（`sample.pdf`）→「这一页不是网页，读不出正文」；有 HTML 但认不出正文区（`nav-only.html`）→
+「这一页里认不出正文，改用贴一段」；4xx（`denied.html`）→「那边没有给出这一页」；连不上的端口 →
+「等得太久，稍后再试」；服务把连接掐了（`broken.html`）→「连不上那个地址」。
+**五种失败库里都是 0 行**——不把导航、广告、相关阅读切成句子，是这条闸门在守，不是靠运气。
+
+### 4. 「认识」的口径从「考研表」放宽到「任一考纲标签 + 词库 + 缩写」
+
+路线 §4.4 与 AGENTS.md 写的是「在词库或 ECDICT `ky` 里」。实现按 `ky` 跑不通：`summer`、`body`、
+`who` 这些都不在考研表里，一篇外刊句句话都是生词，真实句子永远进不了练习池。
+`CorpusVocabulary.knownWords()` 定成三份并集：
+
+1. ECDICT 里**带任一考纲标签**的词（`syllabusWords()`，实测约 14,133 个，不是 `ky` 那 4,799 个）；
+2. 用户词库的每个词面（过 `wordSurface`）；
+3. 一小批 `CONTRACTIONS`（`don't` / `it's` / `o'clock` 这类在 ECDICT 里一个标签都没有）。
+
+`predicate()` 另做两处换算，不做就会造出假生词：正文里的弯引号 `don’t` 折成直引号；所有格
+`government's` 剥掉 `'s`（`lemmaCandidates` 只剥 `s`，会留一个孤零零的撇号）。
+**这条只影响"哪些句子可练"，不影响词汇侧的生词判定、出题与排期。**
+
+### 5. Guardian 只按最小口子取，key 只在 URL 里出现一次
+
+`GuardianArticles`：`ENDPOINT = https://content.guardianapis.com/search`、`MAX_PAGE_SIZE = 10`、
+`MIN_BODY_CHARS = 400`（正文短于这个数的直接算 `skipped`），`SOURCE_NAME` 与 `LICENSE_NOTE` 随文章落库。
+key 从 `core.secret.GuardianKeyStore`（`SecretStore(context, "guardian_key")`，EncryptedSharedPreferences，
+写不进就只在内存里留一份）读出，**只做 URL 拼接并 URL-encode**，绝不进日志、绝不进任何一句给用户的话、
+绝不进备份。界面上那串是掩码 `•••…`，没填 key 时提交按钮不可点，且必须先勾一次条款确认（`acceptGuardianTerms()`）。
+
+### 6. 三颗导入胶囊各自可点这件事，靠一次 busy 状态的原子写回
+
+`CorpusViewModel.refresh()` 原本照抄 `_state.value = _state.value.copy(stats = repo.stats())`，
+在挂起前把整份旧状态（含 `busy = true`）快照、挂起后原样写回，那一次 `busy = false` 就被吞掉了——
+三条路全部按钮锁死。改成先读进局部变量、再 `_state.update { it.copy(...) }`，并在刷新前解锁。
+
+## 验收（`emulator-5554`，2026-12-03，真机未验）
+
+- **纯文本**：贴一段 9 句 → 入库；**URL**：真 Guardian 页面 327KB → 「入库 1 篇 · 21 句」；本机造的
+  `offline-article.html` → 「入库 1 篇 · 6 句」，统计从「共 2 篇 · 30 句 · 4 句可练」到「共 3 篇 · 36 句 · 8 句可练」；
+- **重复导入不加行**：同一个 URL 再取一次，服务端日志确有第二次 GET，页面仍是「共 3 篇 · 36 句 · 8 句可练」；
+- **五类拒绝各说各的且 0 行入库**（见第 3 条）；
+- **删文章无孤儿**：删一篇后 token / chunk / practice / sentence 的孤儿计数全为 0，`seq` 连续；
+- **断网可用**：开飞行模式 + `svc data/wifi disable` + 杀掉本机服务器（设备 `ping 8.8.8.8` → Network is unreachable），
+  长难句页照样发出「第 1/1 句 · 本组词 ubiquitous」、九个词块、离线拼完自动判出「顺序不对」并排显示
+  「你拼的 / 原文」，`corpus_practice` 那一行 `visits=1 solves=0` 且 `lastAtSec` 往前走了一步；
+  「问为什么」离线点两次都是「没问到，再点一次」，不卡不编；结果页「拼对 0 / 1 · 其中 1 句第一次练」；
+- **Guardian 实取**：只验到界面（条款展示、key 掩码、没 key 不给提交）——本机没有 Guardian key，没发过真请求；
+- 验收后已还原网络（`airplane_mode_on=0`、数据/Wi-Fi 重新启用，设备 `ping 10.0.2.2` 通）。
+
+## 后果
+
+- 语料进库只走 `CorpusImporter`，界面（`CorpusScreen` + `CorpusViewModel`）只认 `CorpusSyncOutcome`；
+  以后加「从 RSS 取」是加一条同样的路，不动仓库、不动判题。
+- 「N 句可练」与「今天能进组的句数」是两个数，所以 `SentencePlan` 多裂出 `NoTargetInPlayable`：
+  语料里有可练的句子，但那几句里没有一个正在学的词。合并成一句空态就是假话。
+- Guardian 的 `page-size ≤ 10` / 一页取回，意味着这一路的"最新一批"最多 10 篇，不做翻页。
+- **Room 停在 v21，一步迁移没写**；六张 `corpus_*` 表沿用阶段 2 那一份 schema。
+- 与路线文档 §3.3 的出入要如实说：Guardian 的**署名要求与长期存储条款没能核对**——
+  `/terms`、`/documentation/overview`、`/about` 三个地址当时都返回 404，只有开发者密钥页能读到，
+  上面写明的限制（个人 / 非商业用途、每秒不超过 1 次调用、每天不超过 500 次）这一刀是照做的
+  （一页、`page-size ≤ 10`、一个链接一次 GET、不重试）。真机上第一次点「从 Guardian 取」之前，
+  这两条应当由用户自己再核一遍，界面上那句条款确认不是"已经替你核实过"的意思。
+- 「认识」口径这次以代码为准（任一考纲标签 + 词库 + 缩写），路线 §1.3 / §4.4 与 AGENTS.md 的 `ky`
+  说法在同一次会话里改掉，不留两处相反的描述。

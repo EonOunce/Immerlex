@@ -68,4 +68,23 @@ class EcdictSearchTest {
     fun aShortNeedleIsRejectedBeforeReachingSql() {
         assertEquals(emptyList<DictEntry>(), dictionary.search("n", 10))
     }
+
+    /**
+     * 语料导入拿 `syllabusWords()` 判"这句有几个生词"。只取考研那张表的话，
+     * `summer` `body` `who` 这些再常规不过的词全成了生词，一篇外刊一句都可练不了。
+     */
+    @Test
+    fun theSyllabusCoversOrdinaryWordsNotOnlyPostgraduateOnes() {
+        val words = dictionary.syllabusWords()
+
+        assertTrue(
+            "这些常规词该在带标签的词表里：${ORDINARY.filterNot { it in words }}",
+            words.containsAll(ORDINARY),
+        )
+        assertTrue("带标签的词该有一万多，实际 ${words.size}", words.size > 10_000)
+    }
+
+    private companion object {
+        val ORDINARY = listOf("summer", "body", "who", "because", "weather", "people")
+    }
 }

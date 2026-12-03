@@ -60,6 +60,7 @@ fun HomeScreen(
     onStartEarly: () -> Unit,
     onStartTricky: () -> Unit,
     onStartMatch: () -> Unit,
+    onStartSentence: () -> Unit,
     onOpenRoom: () -> Unit,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -94,6 +95,7 @@ fun HomeScreen(
             onStartReview = onStartReview,
             onStartEarly = onStartEarly,
             onStartMatch = onStartMatch,
+            onStartSentence = onStartSentence,
         )
 
         RoommateNote(state, onOpenRoom)
@@ -215,6 +217,7 @@ private fun QuizEntries(
     onStartReview: () -> Unit,
     onStartEarly: () -> Unit,
     onStartMatch: () -> Unit,
+    onStartSentence: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(
@@ -266,6 +269,18 @@ private fun QuizEntries(
             dot = MaterialTheme.colorScheme.primary,
             enabled = !state.loading && state.earlyCount > 0,
             onClick = onStartEarly,
+        )
+        // 长难句永远可点：语料还没导入时进去看的是空态说明，而不是一张按不动的卡。
+        EntryCard(
+            label = stringResource(R.string.home_sentence_card),
+            value = if (state.sentencePlayable > 0) {
+                stringResource(R.string.home_sentence_card_count, state.sentencePlayable)
+            } else {
+                stringResource(R.string.home_sentence_card_none)
+            },
+            dot = ImmerlexColors.Rust,
+            enabled = !state.loading,
+            onClick = onStartSentence,
         )
     }
 }

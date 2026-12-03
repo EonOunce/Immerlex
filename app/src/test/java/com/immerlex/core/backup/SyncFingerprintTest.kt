@@ -28,6 +28,9 @@ class SyncFingerprintTest {
     fun theEmptyFingerprintIsWhatAFreshInstallProduces() {
         assertTrue(SyncFingerprint.EMPTY.contains("quiz_material=0"))
         assertTrue(SyncFingerprint.EMPTY.contains("rm_ledger=0"))
+        assertTrue(SyncFingerprint.EMPTY.contains("corpus_article=0/0"))
+        assertTrue(SyncFingerprint.EMPTY.contains("corpus_sentence=0/0"))
+        assertTrue(SyncFingerprint.EMPTY.contains("corpus_practice=0/0"))
     }
 
     @Test
@@ -48,6 +51,29 @@ class SyncFingerprintTest {
         assertEquals(
             SyncFingerprint.render(mapOf("quiz_material" to 1)),
             SyncFingerprint.render(mapOf("quiz_material" to 1, "backup_runs" to 9, "sync_lineage" to 1)),
+        )
+    }
+
+    @Test
+    fun aCorpusArticleEditedInPlaceChangesTheFingerprint() {
+        // 重导同一篇文章，行数可能一个没变，只有导入时刻往后走了。
+        assertNotEquals(
+            SyncFingerprint.render(mapOf("corpus_article" to 1), mapOf("corpus_article" to 1_700_000_000L)),
+            SyncFingerprint.render(mapOf("corpus_article" to 1), mapOf("corpus_article" to 1_700_090_000L)),
+        )
+        // 同一篇文章、同一时刻，再算多少次都是同一串。
+        assertEquals(
+            SyncFingerprint.render(mapOf("corpus_article" to 1), mapOf("corpus_article" to 1_700_000_000L)),
+            SyncFingerprint.render(mapOf("corpus_article" to 1), mapOf("corpus_article" to 1_700_000_000L)),
+        )
+    }
+
+    @Test
+    fun derivedCorpusRowsDoNotChangeTheFingerprint() {
+        // token / chunk 是可重建的派生数据，删了能重新切，不参与"本机又动过"。
+        assertEquals(
+            SyncFingerprint.render(mapOf("corpus_sentence" to 2)),
+            SyncFingerprint.render(mapOf("corpus_sentence" to 2, "corpus_token" to 40, "corpus_chunk" to 12)),
         )
     }
 }

@@ -12,6 +12,14 @@ import com.immerlex.core.backup.BackupHost
 import com.immerlex.core.backup.BackupScheduler
 import com.immerlex.core.backup.BackupService
 import com.immerlex.core.bible.StoryBibleRepository
+import com.immerlex.core.corpus.CorpusExplainService
+import com.immerlex.core.corpus.CorpusImporter
+import com.immerlex.core.corpus.CorpusRepository
+import com.immerlex.core.corpus.CorpusSessionService
+import com.immerlex.core.corpus.CorpusVocabulary
+import com.immerlex.core.corpus.DaoCorpusExplainSource
+import com.immerlex.core.corpus.DaoCorpusSessionSource
+import com.immerlex.core.corpus.HttpCorpusFetcher
 import com.immerlex.core.db.ImmerlexDatabase
 import com.immerlex.core.dict.EcdictDictionary
 import com.immerlex.core.fsrs.Scheduler
@@ -38,6 +46,7 @@ import com.immerlex.core.roommate.RoommateGenerator
 import com.immerlex.core.roommate.RoommateRepository
 import com.immerlex.core.roommate.RoommateService
 import com.immerlex.core.roommate.RoommateSettlement
+import com.immerlex.core.secret.GuardianKeyStore
 import com.immerlex.core.secret.SecretStore
 import com.immerlex.core.schedule.DailyLoopService
 import com.immerlex.core.schedule.DayBoundary
@@ -137,6 +146,34 @@ class AppContainer(context: Context) {
     val quizRunStore: QuizRunStore by lazy { QuizRunStore(db.quizRunDao(), db.reviewHistoryDao()) }
     // 出题素材跟着"这个词"走，不跟着词库那一行走，所以一个包可以先装进机器、词以后才进词库。
     val materialRepository: MaterialRepository by lazy { MaterialRepository(db, dictionary) }
+    // 外刊语料只在本机：导入、删除、统计都从这一扇门走，练习进度与"问为什么"的缓存也挂在它下面。
+    val corpusRepository: CorpusRepository by lazy { CorpusRepository(db) }
+    // Guardian 的 key 与 AI key 分文件存：一把轮换不该动到另一把，也没有哪个界面同时读两把。
+    val guardianKeyStore: GuardianKeyStore by lazy { GuardianKeyStore(context) }
+    // 三条导入路（贴一段 / 取网址 / 取 Guardian）只有这一扇门。切句之前要一次读出"认识的词"——
+    // 一句一句现查词典会把一篇几百句的外刊变成几千次查询。
+    val corpusImporter: CorpusImporter by lazy {
+        CorpusImporter(
+            fetch = HttpCorpusFetcher(),
+            import = corpusRepository::import,
+            vocabulary = CorpusVocabulary(
+                wordBank = { db.wordDao().allWords().map { it.word } },
+                syllabus = { dictionary.syllabusWords() },
+            ),
+        )
+    }
+    // 长难句的选句与"今天从哪一秒算起"都从容器里拿，和词汇调度共用同一个 DayBoundary。
+    val corpusSessionService: CorpusSessionService by lazy {
+        CorpusSessionService(DaoCorpusSessionSource(db)) { dayBoundary.startOf(it) }
+    }
+    // 「问为什么」只在用户点按钮时才调 AI：同一句 + 同一条错位序列只问一次，结果留缓存。
+    val corpusExplainService: CorpusExplainService by lazy {
+        CorpusExplainService(
+            source = DaoCorpusExplainSource(db),
+            clientFor = { OpenAiCompatClient(aiConfig()) },
+            aiUsable = { aiConfig().isUsable },
+        )
+    }
     // 查词与短语识别只有这一份：测验题干与阅读词卡都从它拿结果，三个来源怎么合也由它说了算。
     val wordLookup: WordLookup by lazy {
         WordLookup(
