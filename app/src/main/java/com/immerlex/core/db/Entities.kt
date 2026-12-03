@@ -174,6 +174,10 @@ data class CharacterStateEntity(
 /**
  * 一天一行，只存两件**过后就查不到**的事实：那天的到期词清空了、那天用了本周唯一一次补卡。
  * "那天有没有打卡"不存——它已经在 `review_logs` 里，再抄一份就会有两套说法。见 docs/adr/0006 第 2 条。
+ *
+ * [quizTotal]（v4.8）也是这种"过后查不到"的数：它是**那一天开工时**的词数（到期 + 新词，去重），
+ * 只落一次。当天测着测着 `todaysQueue()` 会随答错、生词照面、阅读页回忆一起缩水，
+ * 再拿它当被除数，段长就会越分越短；所以分段只认这一格。0 = 还没落过（休息日就是这个值）。
  */
 @Entity(tableName = "daily_loop")
 data class DailyLoopEntity(
@@ -181,6 +185,7 @@ data class DailyLoopEntity(
     @PrimaryKey val epochDay: Long,
     val dueCleared: Boolean = false,
     val makeupConsumed: Boolean = false,
+    val quizTotal: Int = 0,
 )
 
 /** 每次备份留一行，设置页的"上次备份：…/失败：…"就是最新那条。 */

@@ -366,6 +366,21 @@ val MIGRATION_18_19 = object : Migration(18, 19) {
     }
 }
 
+/**
+ * v19 -> v20：给 `daily_loop` 补一列"那一天开工时有多少词"。
+ *
+ * 分段用的是"今天的词数 ÷ 段数"，而 `todaysQueue()` 在一天里会越测越少（答错把到期日推远、
+ * 生词第一次作答只写 learn、阅读页回忆也改排期），拿它现算就会让后几段比第一段短。
+ * 所以第一次要总数时落一格，之后一整天都读这一格。
+ *
+ * 老行留 0 = 那天没记过；升级当天会先看到 0，下一次打开今日页才落上真实词数。
+ */
+val MIGRATION_19_20 = object : Migration(19, 20) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `daily_loop` ADD COLUMN `quizTotal` INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
 val MIGRATIONS = arrayOf(
     MIGRATION_1_2,
     MIGRATION_2_3,
@@ -385,4 +400,5 @@ val MIGRATIONS = arrayOf(
     MIGRATION_16_17,
     MIGRATION_17_18,
     MIGRATION_18_19,
+    MIGRATION_19_20,
 )

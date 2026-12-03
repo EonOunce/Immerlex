@@ -62,6 +62,7 @@ class DailyLoopService(
                     epochDay = todayDay,
                     dueCleared = existing?.dueCleared == true || dueCount == 0,
                     makeupConsumed = existing?.makeupConsumed == true || info.makeupGrantedToday,
+                    quizTotal = existing?.quizTotal ?: 0,
                 ),
             )
         }

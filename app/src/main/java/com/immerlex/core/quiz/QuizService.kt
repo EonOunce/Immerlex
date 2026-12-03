@@ -1,6 +1,8 @@
 package com.immerlex.core.quiz
 
 import com.immerlex.core.db.ChapterDao
+import com.immerlex.core.db.DailyLoopDao
+import com.immerlex.core.db.DailyLoopEntity
 import com.immerlex.core.db.LOG_KIND_ATTEMPT
 import com.immerlex.core.db.LOG_KIND_RECALL
 import com.immerlex.core.db.LOG_SOURCE_QUIZ
@@ -36,6 +38,11 @@ class QuizService(
     private val trickyDao: TrickyDao,
     /** 宿敌名单从真记账的历史里现推，不另建表。 */
     private val historyDao: ReviewHistoryDao,
+    /**
+     * 只用来把"今天的总词数"落一格（`daily_loop.quizTotal`）：
+     * 分段要的是开工时的那个数，而不是测到一半剩多少。
+     */
+    private val loopDao: DailyLoopDao,
     private val schedule: ScheduleService,
     /** "今天"的起点：凌晨那段可能还算前一天，与今日页、阅读页同一套判定。 */
     private val boundary: DayBoundary,
@@ -60,12 +67,28 @@ class QuizService(
 
     /**
      * 今天的总词数：到期词 + 今天的新词（词，不是题）。
-     * 这是分段唯一的被除数——今天分几段坐由设置页决定，一段几道由它除出来。
-     * 用的是**原始**到期队列，所以答完一轮、词今天不再压人之后，每一天的段长也不会越缩越小。
+     * 这是分段唯一的被除数——今天分几段由设置页决定，一段几道由它除出来。
+     * **一天只落一次**：第一次问到这个数时写进 `daily_loop.quizTotal`，之后一整天都读它。
+     * `todaysQueue()` 在一天里会越测越少（答错推远到期日、生词第一次只写 learn、
+     * 阅读页回忆也改排期），拿它现算会让后几段的段长比开工时缩水——所以只认开工那一份。
      */
     suspend fun todayTotal(now: Instant, dailyNewLimit: Int): Int {
+        val day = boundary.dayOf(now).toEpochDay()
+        val stored = loopDao.byDay(day)
+        if (stored != null && stored.quizTotal > 0) return stored.quizTotal
         val queue = schedule.todaysQueue(now, dailyNewLimit)
-        return (queue.reviewWords + queue.newWords).distinctBy { it.id }.size
+        val live = (queue.reviewWords + queue.newWords).distinctBy { it.id }.size
+        if (live > 0) {
+            loopDao.upsert(
+                DailyLoopEntity(
+                    epochDay = day,
+                    dueCleared = stored?.dueCleared == true,
+                    makeupConsumed = stored?.makeupConsumed == true,
+                    quizTotal = live,
+                ),
+            )
+        }
+        return live
     }
 
     /**

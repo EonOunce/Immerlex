@@ -2,6 +2,8 @@ package com.immerlex.core.material
 
 import com.immerlex.core.db.WordEntity
 import com.immerlex.core.dict.DictEntry
+import com.immerlex.core.dict.DictionarySource
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -9,6 +11,32 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WordLookupTest {
+
+    private class FakeDictionary(private val entries: List<DictEntry>) : DictionarySource {
+        override fun lookup(word: String): DictEntry? = entries.firstOrNull { it.word == word }
+
+        override fun search(needle: String, limit: Int): List<DictEntry> =
+            entries.filter { it.word.contains(needle) }.take(limit)
+    }
+
+    private class FakeMaterial(
+        private val entries: Map<String, MaterialEntry> = emptyMap(),
+        private val catalog: PhraseCatalog = PhraseCatalog.EMPTY,
+    ) : MaterialSource {
+        override suspend fun peek(word: String): MaterialEntry? = entries[word]
+
+        override suspend fun phraseCatalog(): PhraseCatalog = catalog
+    }
+
+    private fun lookupWith(
+        dict: List<DictEntry> = emptyList(),
+        bank: Map<String, WordEntity> = emptyMap(),
+        material: Map<String, MaterialEntry> = emptyMap(),
+    ): WordLookup = WordLookup(
+        words = { bank[it] },
+        dictionary = FakeDictionary(dict),
+        material = FakeMaterial(material),
+    )
 
     private val catalog = PhraseCatalog(
         listOf(
@@ -158,6 +186,80 @@ class WordLookupTest {
         val result = mergeLookup("zzqx", null, null, null, null)
         assertFalse(result.found)
         assertEquals("zzqx", result.query)
+        assertFalse(result.phrase)
+    }
+
+    @Test
+    fun lemmaCandidatesCoverRegularInflectionsWithoutTouchingPhrasesOrHyphens() {
+        assertTrue("interval" in lemmaCandidates("intervals"))
+        assertTrue("work" in lemmaCandidates("worked"))
+        assertTrue("like" in lemmaCandidates("liked"))
+        assertTrue("stop" in lemmaCandidates("stopped"))
+        assertTrue("make" in lemmaCandidates("making"))
+        assertTrue("run" in lemmaCandidates("running"))
+        assertTrue("lie" in lemmaCandidates("lying"))
+        assertTrue("study" in lemmaCandidates("studied"))
+        assertTrue("story" in lemmaCandidates("stories"))
+        assertTrue("box" in lemmaCandidates("boxes"))
+        assertTrue("hard" in lemmaCandidates("harder"))
+        assertTrue("easy" in lemmaCandidates("easier"))
+        assertTrue("happy" in lemmaCandidates("happily"))
+        assertTrue(lemmaCandidates("take measures").isEmpty())
+        assertTrue(lemmaCandidates("two-year").isEmpty())
+        assertTrue(lemmaCandidates("is").isEmpty())
+    }
+
+    @Test
+    fun hyphenCandidatesTryThePhraseTheJoinedFormAndTheHeadWord() {
+        assertEquals(listOf("two year", "twoyear", "year"), hyphenCandidates("two-year"))
+        assertTrue(hyphenCandidates("harbour").isEmpty())
+    }
+
+    @Test
+    fun anInflectedFormFallsBackToItsBaseWordAndKeepsTheTappedForm() = runBlocking {
+        val lookup = lookupWith(
+            dict = listOf(DictEntry("interval", "/ˈɪntəvl/", "间隔", "a period of time")),
+        )
+        val result = lookup.lookup("Intervals")
+        assertTrue(result.found)
+        assertEquals("intervals", result.query)
+        assertEquals("间隔", result.translation)
+    }
+
+    @Test
+    fun anIrregularFormFallsBackThroughTheSmallMap() = runBlocking {
+        val lookup = lookupWith(dict = listOf(DictEntry("good", "", "好的", "of high quality")))
+        val result = lookup.lookup("better")
+        assertTrue(result.found)
+        assertEquals("好的", result.translation)
+    }
+
+    @Test
+    fun aHyphenatedWordFallsBackToItsHeadWord() = runBlocking {
+        val lookup = lookupWith(dict = listOf(DictEntry("year", "", "年", "twelve months")))
+        val result = lookup.lookup("two-year")
+        assertTrue(result.found)
+        assertEquals("two-year", result.query)
+        assertEquals("年", result.translation)
+    }
+
+    @Test
+    fun anExactEntryStillWinsOverItsLemma() = runBlocking {
+        val lookup = lookupWith(
+            dict = listOf(
+                DictEntry("leaves", "", "树叶（复数）", ""),
+                DictEntry("leaf", "", "叶子", ""),
+            ),
+        )
+        assertEquals("树叶（复数）", lookup.lookup("leaves").translation)
+    }
+
+    @Test
+    fun aLemmaThatIsNowhereLocallyStillReportsNotFound() = runBlocking {
+        val lookup = lookupWith(dict = listOf(DictEntry("interval", "", "间隔", "")))
+        val result = lookup.lookup("zzqxed")
+        assertFalse(result.found)
+        assertEquals("zzqxed", result.query)
         assertFalse(result.phrase)
     }
 }

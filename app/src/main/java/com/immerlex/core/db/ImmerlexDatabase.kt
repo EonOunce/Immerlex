@@ -36,7 +36,7 @@ import androidx.room.RoomDatabase
         RecallSnapshotEntity::class,
         SyncLineageEntity::class,
     ],
-    version = 19,
+    version = 20,
     exportSchema = true,
 )
 abstract class ImmerlexDatabase : RoomDatabase() {

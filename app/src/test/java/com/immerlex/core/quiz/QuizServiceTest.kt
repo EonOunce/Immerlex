@@ -51,14 +51,16 @@ class QuizServiceTest {
         enricher: QuizEnricher? = null,
         material: QuizMaterialStore? = null,
         history: FakeReviewHistoryDao = FakeReviewHistoryDao(),
+        loop: FakeDailyLoopDao = FakeDailyLoopDao(),
     ): QuizService {
-        val boundary = DayBoundary(FakeDailyLoopDao(), logs, ZoneId.of("Asia/Shanghai"))
+        val boundary = DayBoundary(loop, logs, ZoneId.of("Asia/Shanghai"))
         return QuizService(
             wordDao = words,
             logDao = logs,
             chapterDao = FakeChapterDao(),
             trickyDao = tricky,
             historyDao = history,
+            loopDao = loop,
             schedule = ScheduleService(
                 wordDao = words,
                 logDao = logs,
@@ -130,6 +132,24 @@ class QuizServiceTest {
 
         val halves = service.planDue(now, dailyNewLimit = 0, segments = 2, seed = 7)
         assertEquals("想少坐一会就分 2 段，一段 23 个", 23, halves.questions.size)
+    }
+
+    @Test
+    fun theDailyDivisorSticksToTheMorningTotalEvenAsTheQueueShrinks() = runBlocking {
+        val (service, words, logs) = parts()
+        val ids = (1..30).map { index -> seedDue(words, logs, "w$index", daysOverdue = index.toLong()) }
+
+        assertEquals("开工时 30 个词", 30, service.todayTotal(now, dailyNewLimit = 0))
+
+        // 测完 10 个（答错会把到期日推远），原始到期队列当场缩水到 20。
+        ids.take(10).forEach { id ->
+            words.update(words.items.getValue(id).copy(dueEpochSec = now.plus(3, ChronoUnit.DAYS).epochSecond))
+        }
+        assertEquals("现场只剩 20 个", 20, words.dueCount(now.epochSecond))
+        assertEquals("分段仍按开工时的 30 个除", 30, service.todayTotal(now, dailyNewLimit = 0))
+
+        // 第二天重新开工，被除数回到当天真实的词数。
+        assertEquals("第二天重新落一格", 20, service.todayTotal(now.plus(1, ChronoUnit.DAYS), dailyNewLimit = 0))
     }
 
     @Test

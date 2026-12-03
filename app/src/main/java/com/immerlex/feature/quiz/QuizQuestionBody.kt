@@ -2,8 +2,11 @@ package com.immerlex.feature.quiz
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,8 +14,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -30,7 +35,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
@@ -49,6 +56,22 @@ import com.immerlex.core.quiz.QuizType
 
 @Composable
 internal fun QuestionBody(
+    state: QuizState,
+    onAnswer: (Int) -> Unit,
+    onDoubt: () -> Unit,
+    onMarkTricky: () -> Unit,
+    onRetire: () -> Unit,
+    onNext: () -> Unit,
+    onLookup: (Int) -> Unit,
+) {
+    // 题干与选项都能长按选中复制：手指一压住，选中的就是文字；轻点仍照旧作答 / 查词。
+    SelectionContainer {
+        QuestionBodyContent(state, onAnswer, onDoubt, onMarkTricky, onRetire, onNext, onLookup)
+    }
+}
+
+@Composable
+private fun QuestionBodyContent(
     state: QuizState,
     onAnswer: (Int) -> Unit,
     onDoubt: () -> Unit,
@@ -179,7 +202,8 @@ private fun PromptCard(
                         .then(
                             if (lookupable) {
                                 Modifier.pointerInput(question.wordId) {
-                                    detectTapGestures { position ->
+                                    // 只认轻点：长按留给选中复制，不能顺手把词查出来。
+                                    detectTapOnly { position ->
                                         layout?.let { onLookup(it.getOffsetForPosition(position)) }
                                     }
                                 }
@@ -195,9 +219,15 @@ private fun PromptCard(
                     },
                     fontWeight = if (isHeadwordPrompt(question.type)) FontWeight.Bold else FontWeight.Normal,
                 )
-                if (speakable && !unusable) {
-                    TextButton(onClick = { speaker.speak(question.word) }) {
-                        Text(stringResource(R.string.reader_speak))
+                // 朗读按钮的位置一直占着：出现或消失都不挤动题干，栏位不会跟着变形。
+                Box(modifier = Modifier.size(width = SPEAK_SLOT_WIDTH, height = SPEAK_SLOT_HEIGHT)) {
+                    if (speakable && !unusable) {
+                        TextButton(
+                            onClick = { speaker.speak(question.word) },
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            Text(stringResource(R.string.reader_speak))
+                        }
                     }
                 }
             }
@@ -293,3 +323,20 @@ internal fun speaksNow(type: QuizType, answered: Boolean): Boolean = when (type)
 
 /** 题干只是一个单词的题型：字要放大，不然满屏字里认不出今天的词。短语不放大，一整行更清楚。 */
 internal fun isHeadwordPrompt(type: QuizType): Boolean = type == QuizType.EN_ZH
+
+/** 朗读按钮那一格固定多宽多高：它在不在，题干都按同一个宽度排版。 */
+private val SPEAK_SLOT_WIDTH = 64.dp
+private val SPEAK_SLOT_HEIGHT = 40.dp
+
+/**
+ * 只认一次轻点。长按交给文字选中（选择器会吃掉后续事件，这里就取消），
+ * 所以压住复制时不会顺手触发查词。
+ */
+private suspend fun PointerInputScope.detectTapOnly(onTap: (Offset) -> Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false)
+        val up = waitForUpOrCancellation() ?: return@awaitEachGesture
+        up.consume()
+        onTap(up.position)
+    }
+}

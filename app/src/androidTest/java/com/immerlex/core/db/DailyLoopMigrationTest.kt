@@ -130,8 +130,28 @@ class DailyLoopMigrationTest {
         db.close()
     }
 
+    @Test
+    fun v19RowsGainAnEmptyQuizTotalWithoutLosingTheirFlags() {
+        helper.createDatabase(DB_V19, 19).apply {
+            execSQL("INSERT INTO daily_loop (epochDay, dueCleared, makeupConsumed) VALUES (20762, 1, 1)")
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(DB_V19, 20, true, MIGRATION_19_20)
+
+        db.query("SELECT dueCleared, makeupConsumed, quizTotal FROM daily_loop WHERE epochDay = 20762")
+            .use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("打卡不能因为加一列就丢了", 1, cursor.getInt(0))
+                assertEquals("补卡也不能丢", 1, cursor.getInt(1))
+                assertEquals("老行没记过那天的词数，留 0 而不是猜一个数", 0, cursor.getInt(2))
+            }
+        db.close()
+    }
+
     private companion object {
         const val DB_V3 = "daily-loop-migration-3.db"
         const val DB_V1 = "daily-loop-migration-1.db"
+        const val DB_V19 = "daily-loop-migration-19.db"
     }
 }

@@ -121,6 +121,7 @@ class AppContainer(context: Context) {
             chapterDao = db.chapterDao(),
             trickyDao = db.trickyDao(),
             historyDao = db.reviewHistoryDao(),
+            loopDao = db.dailyLoopDao(),
             schedule = scheduleService,
             boundary = dayBoundary,
             enricher = AiQuizEnricher(
