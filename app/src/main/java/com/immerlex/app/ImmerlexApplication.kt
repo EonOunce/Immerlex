@@ -16,9 +16,11 @@ import com.immerlex.core.corpus.CorpusExplainService
 import com.immerlex.core.corpus.CorpusImporter
 import com.immerlex.core.corpus.CorpusRepository
 import com.immerlex.core.corpus.CorpusSessionService
+import com.immerlex.core.corpus.CorpusTranslateService
 import com.immerlex.core.corpus.CorpusVocabulary
 import com.immerlex.core.corpus.DaoCorpusExplainSource
 import com.immerlex.core.corpus.DaoCorpusSessionSource
+import com.immerlex.core.corpus.DaoCorpusTranslateSink
 import com.immerlex.core.corpus.HttpCorpusFetcher
 import com.immerlex.core.db.ImmerlexDatabase
 import com.immerlex.core.dict.EcdictDictionary
@@ -116,7 +118,10 @@ class AppContainer(context: Context) {
         ScheduleService(db.wordDao(), db.reviewLogDao(), scheduler, dayBoundary, db)
     }
     val dailyLoopService: DailyLoopService by lazy {
-        DailyLoopService(db.dailyLoopDao(), db.reviewLogDao(), db.wordDao(), boundary = dayBoundary)
+        DailyLoopService(
+            db.dailyLoopDao(), db.reviewLogDao(), db.wordDao(), db.makeupStateDao(),
+            boundary = dayBoundary,
+        )
     }
     // 战绩页的那几个数：卡片此刻的回忆把握 + 整段历史重放出来的巅峰分，只读，不碰排期。
     val statsService: StatsService by lazy {
@@ -170,6 +175,14 @@ class AppContainer(context: Context) {
     val corpusExplainService: CorpusExplainService by lazy {
         CorpusExplainService(
             source = DaoCorpusExplainSource(db),
+            clientFor = { OpenAiCompatClient(aiConfig()) },
+            aiUsable = { aiConfig().isUsable },
+        )
+    }
+    // 整篇译文一次问：一批一句句落库，中途断掉前面那几句照旧留着，再点一次只补没译的。
+    val corpusTranslateService: CorpusTranslateService by lazy {
+        CorpusTranslateService(
+            sink = DaoCorpusTranslateSink(db),
             clientFor = { OpenAiCompatClient(aiConfig()) },
             aiUsable = { aiConfig().isUsable },
         )

@@ -26,6 +26,19 @@ sealed interface GuardianParse {
 }
 
 /**
+ * 取哪一栏。用户只要这六个，`id` 必须写 Guardian 自己那一份（`section=` 认它），
+ * 中文名字在 `app/ui/CorpusMessages.kt` 里按档映射。
+ */
+enum class GuardianSection(val id: String) {
+    WORLD("world"),
+    BUSINESS("business"),
+    TECHNOLOGY("technology"),
+    SCIENCE("science"),
+    CULTURE("culture"),
+    EDUCATION("education"),
+}
+
+/**
  * Guardian Open Platform 的读法。开发者档的 key 只许非商业使用、每秒 1 次、每天 500 次，
  * 所以一次只取一页、`page-size` 封顶 10，不翻页不轮询。
  *
@@ -42,13 +55,19 @@ object GuardianArticles {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    fun searchUrl(key: String, query: String = "", pageSize: Int = MAX_PAGE_SIZE): String {
+    fun searchUrl(
+        key: String,
+        section: GuardianSection,
+        query: String = "",
+        pageSize: Int = MAX_PAGE_SIZE,
+    ): String {
         val size = pageSize.coerceIn(1, MAX_PAGE_SIZE)
         return buildString {
             append(ENDPOINT)
             append("?page-size=").append(size)
             append("&order-by=newest")
             append("&show-fields=bodyText")
+            append("&section=").append(URLEncoder.encode(section.id, "UTF-8"))
             if (query.isNotBlank()) append("&q=").append(URLEncoder.encode(query.trim(), "UTF-8"))
             append("&api-key=").append(URLEncoder.encode(key.trim(), "UTF-8"))
         }

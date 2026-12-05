@@ -111,6 +111,7 @@ internal fun planMessage(plan: SentencePlan): Int = when (plan) {
     SentencePlan.NoPlayableMatches -> R.string.sentence_empty_playable
     SentencePlan.NoTargetInPlayable -> R.string.sentence_empty_target
     SentencePlan.NoMoreToday -> R.string.sentence_empty_done
+    is SentencePlan.NotReadEnough -> R.string.sentence_empty_read
     is SentencePlan.Ready -> R.string.sentence_empty_done
 }
 

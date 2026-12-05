@@ -172,8 +172,11 @@ data class CharacterStateEntity(
 )
 
 /**
- * 一天一行，只存两件**过后就查不到**的事实：那天的到期词清空了、那天用了本周唯一一次补卡。
- * "那天有没有打卡"不存——它已经在 `review_logs` 里，再抄一份就会有两套说法。见 docs/adr/0006 第 2 条。
+ * 一天一行，只存两件**过后就查不到**的事实：那天的到期词清空了（＝完成全部任务）、那天用了补签卡。
+ * "那天有没有打分"不存——它已经在 `review_logs` 里，再抄一份就会有两套说法。
+ *
+ * [makeupConsumed] 自 v5.0 起只表示"这天是补签卡补回来的"（不再有每周一次的自动补卡）。
+ * 自动补签是纯推导的，不落这里。
  *
  * [quizTotal]（v4.8）也是这种"过后查不到"的数：它是**那一天开工时**的词数（到期 + 新词，去重），
  * 只落一次。当天测着测着 `todaysQueue()` 会随答错、生词照面、阅读页回忆一起缩水，
@@ -186,6 +189,20 @@ data class DailyLoopEntity(
     val dueCleared: Boolean = false,
     val makeupConsumed: Boolean = false,
     val quizTotal: Int = 0,
+)
+
+/**
+ * 补签卡的账本（v5.0，单行）。只存两件从打卡历史里推不回来的事：手上还有几张卡、
+ * 上一张卡是在连续多少天时发的。其余（连续天数、哪些天有缺口）每次都从 `daily_loop` 现算。
+ */
+@Entity(tableName = "makeup_state")
+data class MakeupStateEntity(
+    @PrimaryKey val id: Int = 1,
+    val cards: Int = 0,
+    /** 上一张卡发放时的连续天数；没断之前的新里程从这里往上算。 */
+    val grantFloor: Int = 0,
+    /** 上一次算出来的连续天数，只用来发现"连续断了"。 */
+    val lastStreak: Int = 0,
 )
 
 /** 每次备份留一行，设置页的"上次备份：…/失败：…"就是最新那条。 */

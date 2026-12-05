@@ -3,6 +3,7 @@ package com.immerlex.feature.sentence
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -34,6 +35,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -52,7 +54,7 @@ import kotlinx.coroutines.launch
 private enum class ImportKind { TEXT, URL, GUARDIAN }
 
 @Composable
-fun CorpusScreen(vm: CorpusViewModel, onBack: () -> Unit) {
+fun CorpusScreen(vm: CorpusViewModel, onBack: () -> Unit, onOpenArticle: (Long) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val state by vm.state.collectAsStateWithLifecycle()
@@ -68,6 +70,8 @@ fun CorpusScreen(vm: CorpusViewModel, onBack: () -> Unit) {
     LaunchedEffect(Unit) {
         vm.messages.collect { msg -> snackbar.showSnackbar(context.textFor(msg)) }
     }
+    // 从原文页回来时「可练几句」可能已经变了：读过一段就算数，这一页得重读一遍。
+    LaunchedEffect(Unit) { vm.refresh() }
 
     val fileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { picked ->
         if (picked != null) {
@@ -107,7 +111,7 @@ fun CorpusScreen(vm: CorpusViewModel, onBack: () -> Unit) {
                 )
             }
             Text(
-                stringResource(R.string.corpus_stats, state.stats.articles, state.stats.sentences, state.stats.playable),
+                stringResource(R.string.corpus_stats, state.stats.articles, state.stats.sentences, state.stats.readPlayable),
                 style = MaterialTheme.typography.labelMedium,
                 color = ImmerlexColors.Meta,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp),
@@ -129,7 +133,11 @@ fun CorpusScreen(vm: CorpusViewModel, onBack: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(state.articles, key = { it.id }) { article ->
-                    ArticleRow(article, onDelete = { pendingDelete = article })
+                    ArticleRow(
+                        article,
+                        onOpen = { onOpenArticle(article.id) },
+                        onDelete = { pendingDelete = article },
+                    )
                 }
                 if (state.articles.isEmpty()) {
                     item(key = "empty") {
@@ -175,16 +183,28 @@ fun CorpusScreen(vm: CorpusViewModel, onBack: () -> Unit) {
             },
         )
 
-        ImportKind.GUARDIAN -> GuardianImportDialog(
+        ImportKind.GUARDIAN -> GuardianDialog(
+            phase = state.guardianPhase,
             key = guardianKey,
             saved = state.guardianKeySaved,
             needTerms = !state.guardianTermsAccepted,
             busy = state.busy,
-            onChange = { guardianKey = it },
-            onDismiss = { sheet = null },
-            onSubmit = {
-                vm.importGuardian(guardianKey)
-                vm.acceptGuardianTerms()
+            section = state.guardianSection,
+            stories = state.guardianStories,
+            picked = state.guardianPicked,
+            onKeyChange = { guardianKey = it },
+            onSection = vm::selectGuardian,
+            onFetch = {
+                vm.browseGuardian(guardianKey, it)
+                guardianKey = ""
+            },
+            onToggle = vm::toggleGuardian,
+            onImport = {
+                vm.importGuardianPicked()
+                sheet = null
+            },
+            onDismiss = {
+                vm.closeGuardian()
                 guardianKey = ""
                 sheet = null
             },
@@ -231,11 +251,13 @@ private fun ImportKind.labelRes(): Int = when (this) {
 }
 
 @Composable
-private fun ArticleRow(article: CorpusArticleSummary, onDelete: () -> Unit) {
+private fun ArticleRow(article: CorpusArticleSummary, onOpen: () -> Unit, onDelete: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .clickable(onClick = onOpen)
             .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

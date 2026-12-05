@@ -46,7 +46,7 @@ class ChunkIndexerTest {
 
     @Test
     fun draftOfNormalisesWhitespaceBeforeIndexing() {
-        val draft = ChunkIndexer.draftOf("  $scientists  ") { true }
+        val draft = ChunkIndexer.draftOf("  $scientists  ", { true })
         assertEquals(scientists, draft.text)
         assertEquals(19, draft.tokens.size)
     }

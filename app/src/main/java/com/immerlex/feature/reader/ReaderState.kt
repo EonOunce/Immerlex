@@ -6,6 +6,7 @@ import com.immerlex.core.db.KIND_SERIAL
 import com.immerlex.core.db.KIND_SHORT
 import com.immerlex.core.db.ShortRow
 import com.immerlex.core.db.WordEntity
+import com.immerlex.core.corpus.CorpusArticleSummary
 import com.immerlex.core.fsrs.Rating
 import com.immerlex.core.reader.ReaderSegment
 import com.immerlex.core.reader.ReaderWord
@@ -40,6 +41,8 @@ data class ReaderState(
     val book: String = "",
     val books: List<BookOption> = emptyList(),
     val shorts: List<ShortRow> = emptyList(),
+    /** 书架「外刊」那一组；打开书架那一刻现读一次，正文渲染不看它。 */
+    val articles: List<CorpusArticleSummary> = emptyList(),
     val blocks: List<List<ReaderSegment>> = emptyList(),
     val mode: ReaderMode = ReaderMode.LEARN,
     val chapters: List<ChapterOption> = emptyList(),
@@ -83,6 +86,7 @@ internal fun ReaderState.showing(
     chapters: List<ChapterOption>,
     books: List<BookOption>,
     shorts: List<ShortRow>,
+    articles: List<CorpusArticleSummary>,
     book: String,
 ): ReaderState = copy(
     loading = false,
@@ -96,6 +100,7 @@ internal fun ReaderState.showing(
     book = if (chapter?.kind == KIND_SHORT) "" else book,
     books = books,
     shorts = shorts,
+    articles = articles,
     chapters = chapters,
     blocks = blocks,
     bankWords = bank,

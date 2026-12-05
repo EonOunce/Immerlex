@@ -39,6 +39,7 @@ import com.immerlex.app.ui.PillSegmented
 import com.immerlex.app.ui.accentLabel
 import com.immerlex.core.ai.Density
 import com.immerlex.core.ai.ProviderPresets
+import com.immerlex.core.settings.ReadingFont
 
 @Composable
 internal fun AiSection(state: SettingsState, vm: SettingsViewModel) {
@@ -162,6 +163,13 @@ internal fun AppearanceSection(state: SettingsState, vm: SettingsViewModel, onOp
     )
     SwitchRow(stringResource(R.string.settings_dark_mode), state.darkMode, vm::onDarkMode)
     SwitchRow(stringResource(R.string.settings_auto_speak), state.autoSpeak, vm::onAutoSpeak)
+    Text(stringResource(R.string.settings_reading_font), style = MaterialTheme.typography.labelLarge)
+    PillSegmented(
+        options = ReadingFont.entries.map { it to stringResource(fontLabel(it)) },
+        selected = state.font,
+        onPick = vm::onReadingFont,
+        modifier = Modifier.fillMaxWidth(),
+    )
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             stringResource(R.string.settings_accent),
@@ -271,6 +279,12 @@ internal fun densityLabel(tier: Density): Int = when (tier) {
     Density.SPARSE -> R.string.density_sparse
     Density.MEDIUM -> R.string.density_medium
     Density.DENSE -> R.string.density_dense
+}
+
+/** 试卷这一档在界面上只叫「试卷」，不写"衬线"——用户要的是那张卷子的样子。 */
+internal fun fontLabel(font: ReadingFont): Int = when (font) {
+    ReadingFont.SANS -> R.string.reading_font_sans
+    ReadingFont.SERIF -> R.string.reading_font_serif
 }
 
 private fun densityRange(tier: Density): Int = when (tier) {

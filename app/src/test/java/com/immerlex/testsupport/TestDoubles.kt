@@ -17,6 +17,8 @@ import com.immerlex.core.db.LOG_KIND_ATTEMPT
 import com.immerlex.core.db.LOG_KIND_LEARN
 import com.immerlex.core.db.LOG_KIND_RECALL
 import com.immerlex.core.db.LOG_SOURCE_READER
+import com.immerlex.core.db.MakeupStateDao
+import com.immerlex.core.db.MakeupStateEntity
 import com.immerlex.core.db.MaterialPhraseRow
 import com.immerlex.core.db.QuizMaterialDao
 import com.immerlex.core.db.QuizMaterialEntity
@@ -181,6 +183,14 @@ internal class FakeDailyLoopDao : DailyLoopDao {
     override suspend fun byDay(epochDay: Long) = items[epochDay]
 
     override suspend fun since(fromDay: Long) = items.values.filter { it.epochDay >= fromDay }.sortedBy { it.epochDay }
+}
+
+internal class FakeMakeupStateDao : MakeupStateDao {
+    var item: MakeupStateEntity? = null
+
+    override suspend fun get() = item
+
+    override suspend fun upsert(entity: MakeupStateEntity) { item = entity }
 }
 
 internal class FakeDictionary(private val entries: Map<String, DictEntry> = emptyMap()) : DictionarySource {

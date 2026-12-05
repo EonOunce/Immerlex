@@ -325,139 +325,15 @@ val MIGRATION_16_17 = object : Migration(16, 17) {
 }
 
 /**
- * v17 -> v18：两张只装"过后算不回来"的东西。
- *
- * `quiz_runs` 留做完的每一组题的成绩——会话表在结束时整行删掉，之前"最近测了什么、
- * 各组对了几个"没有任何地方能查，破纪录也就无从比。
- * `recall_snapshots` 每天留一个"此刻大概能想起几个词"的影子：这个数算的是卡片当下的
- * 回忆把握，明天再也回推不出今天的样子。
- *
- * 巅峰分、段位、宿敌都不建表——它们全部能从 `review_logs` 现推，写进库里就会有两套说法。
- * 老库这两张表是空的，战绩页第一次打开只会显示"还没有记录"，不编一个数凑数。
+ * v22 -> v23: 补签卡的账本（v5.0）。连续天数、哪些天有缺口每次从 `daily_loop` 现算，
+ * 这里只留两件推不回来的事：手上几张卡、上一张卡发到哪一段里程（外加一个用来发现"断了"的连续天数）。
+ * 老用户升级时是 0 张卡、里程 0，第一张卡从升级后的第一个连续 14 天开始攒。
  */
-val MIGRATION_17_18 = object : Migration(17, 18) {
+val MIGRATION_22_23 = object : Migration(22, 23) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL(
-            "CREATE TABLE IF NOT EXISTS `quiz_runs` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
-                "`mode` TEXT NOT NULL, `finishedAtSec` INTEGER NOT NULL, `asked` INTEGER NOT NULL, " +
-                "`correct` INTEGER NOT NULL, `wrong` INTEGER NOT NULL, `bestStreak` INTEGER NOT NULL)",
-        )
-        db.execSQL("CREATE INDEX IF NOT EXISTS `index_quiz_runs_finishedAtSec` ON `quiz_runs` (`finishedAtSec`)")
-        db.execSQL(
-            "CREATE TABLE IF NOT EXISTS `recall_snapshots` (`epochDay` INTEGER NOT NULL, " +
-                "`canRecall` INTEGER NOT NULL, `mastered` INTEGER NOT NULL, `atSec` INTEGER NOT NULL, " +
-                "PRIMARY KEY(`epochDay`))",
-        )
-    }
-}
-
-/**
- * v18 -> v19：给做完的每一组补一列"这一组让巅峰分动了多少"。
- *
- * 巅峰分本身不用留：拿 `review_logs` 重放一遍就回来了。但**一组自己的功过**回不来——
- * 它要的是"这一组写下的那几笔记在前面、其余照旧"两次相减，而同一天里再去阅读页记几笔，
- * 事后重放就分不清哪一笔属于哪一组了。所以当时算出来就落在这一行上。
- *
- * 可空：老行没算过，界面那行干脆不说涨跌，不拿 0 冒充"这一组不痛不痒"。
- */
-val MIGRATION_18_19 = object : Migration(18, 19) {
-    override fun migrate(db: SupportSQLiteDatabase) {
-        db.execSQL("ALTER TABLE `quiz_runs` ADD COLUMN `peakChange` INTEGER")
-    }
-}
-
-/**
- * v19 -> v20：给 `daily_loop` 补一列"那一天开工时有多少词"。
- *
- * 分段用的是"今天的词数 ÷ 段数"，而 `todaysQueue()` 在一天里会越测越少（答错把到期日推远、
- * 生词第一次作答只写 learn、阅读页回忆也改排期），拿它现算就会让后几段比第一段短。
- * 所以第一次要总数时落一格，之后一整天都读这一格。
- *
- * 老行留 0 = 那天没记过；升级当天会先看到 0，下一次打开今日页才落上真实词数。
- */
-val MIGRATION_19_20 = object : Migration(19, 20) {
-    override fun migrate(db: SupportSQLiteDatabase) {
-        db.execSQL("ALTER TABLE `daily_loop` ADD COLUMN `quizTotal` INTEGER NOT NULL DEFAULT 0")
-    }
-}
-
-/**
- * v20 -> v21：外刊语料六张表。全部是新表，老数据一个字都不碰。
- *
- * 文章 → 句子 → token / chunk 三层，加上每句一行的练习进度与"问为什么"的解释缓存。
- * 句子、token、chunk、进度、解释都挂 ``ON DELETE CASCADE``：删掉一篇文章就该把整棵子树清干净，
- * 否则再导入同一个网址会撞上 ``idx_corpus_article_source`` 却删不掉旧句子。
- * **级联要真的生效还得开外键**，那一步在 [ImmerlexDatabase.FOREIGN_KEYS] 里做——
- * SQLite 默认是关的，Room 只把子句写进 schema。
- *
- * `idx_corpus_token_sentence` 是指向句子外键的索引，Room 的 schema 校验会要求它存在。
- */
-val MIGRATION_20_21 = object : Migration(20, 21) {
-    override fun migrate(db: SupportSQLiteDatabase) {
-        db.execSQL(
-            "CREATE TABLE IF NOT EXISTS `corpus_article` (`id` INTEGER PRIMARY KEY AUTOINCREMENT " +
-                "NOT NULL, `sourceType` TEXT NOT NULL, `sourceKey` TEXT NOT NULL, `title` TEXT NOT NULL, " +
-                "`source` TEXT NOT NULL DEFAULT '', `url` TEXT NOT NULL DEFAULT '', " +
-                "`publishedAtSec` INTEGER, `importedAtSec` INTEGER NOT NULL, " +
-                "`licenseNote` TEXT NOT NULL DEFAULT '', `contentHash` TEXT NOT NULL)",
-        )
-        db.execSQL(
-            "CREATE UNIQUE INDEX IF NOT EXISTS `idx_corpus_article_source` " +
-                "ON `corpus_article` (`sourceType`, `sourceKey`)",
-        )
-        db.execSQL(
-            "CREATE UNIQUE INDEX IF NOT EXISTS `idx_corpus_article_hash` " +
-                "ON `corpus_article` (`contentHash`)",
-        )
-        db.execSQL(
-            "CREATE TABLE IF NOT EXISTS `corpus_sentence` (`id` INTEGER PRIMARY KEY AUTOINCREMENT " +
-                "NOT NULL, `articleId` INTEGER NOT NULL, `seq` INTEGER NOT NULL, `text` TEXT NOT NULL, " +
-                "`textHash` TEXT NOT NULL, `tokenCount` INTEGER NOT NULL, " +
-                "`hasClause` INTEGER NOT NULL DEFAULT 0, `lastUsedAtSec` INTEGER, " +
-                "`updatedAtSec` INTEGER NOT NULL, " +
-                "FOREIGN KEY(`articleId`) REFERENCES `corpus_article`(`id`) " +
-                "ON UPDATE NO ACTION ON DELETE CASCADE)",
-        )
-        db.execSQL(
-            "CREATE UNIQUE INDEX IF NOT EXISTS `idx_corpus_sentence_seq` " +
-                "ON `corpus_sentence` (`articleId`, `seq`)",
-        )
-        db.execSQL(
-            "CREATE UNIQUE INDEX IF NOT EXISTS `idx_corpus_sentence_text` " +
-                "ON `corpus_sentence` (`articleId`, `textHash`)",
-        )
-        db.execSQL(
-            "CREATE TABLE IF NOT EXISTS `corpus_token` (`lemma` TEXT NOT NULL, " +
-                "`sentenceId` INTEGER NOT NULL, `surface` TEXT NOT NULL, " +
-                "PRIMARY KEY(`lemma`, `sentenceId`, `surface`), " +
-                "FOREIGN KEY(`sentenceId`) REFERENCES `corpus_sentence`(`id`) " +
-                "ON UPDATE NO ACTION ON DELETE CASCADE)",
-        )
-        db.execSQL("CREATE INDEX IF NOT EXISTS `idx_corpus_token_lemma` ON `corpus_token` (`lemma`)")
-        db.execSQL("CREATE INDEX IF NOT EXISTS `idx_corpus_token_sentence` ON `corpus_token` (`sentenceId`)")
-        db.execSQL(
-            "CREATE TABLE IF NOT EXISTS `corpus_chunk` (`sentenceId` INTEGER NOT NULL, " +
-                "`seq` INTEGER NOT NULL, `text` TEXT NOT NULL, `kind` TEXT NOT NULL, " +
-                "`wordCount` INTEGER NOT NULL, PRIMARY KEY(`sentenceId`, `seq`), " +
-                "FOREIGN KEY(`sentenceId`) REFERENCES `corpus_sentence`(`id`) " +
-                "ON UPDATE NO ACTION ON DELETE CASCADE)",
-        )
-        db.execSQL(
-            "CREATE TABLE IF NOT EXISTS `corpus_practice` (`sentenceId` INTEGER NOT NULL, " +
-                "`visits` INTEGER NOT NULL DEFAULT 0, `solves` INTEGER NOT NULL DEFAULT 0, " +
-                "`firstLookupCount` INTEGER NOT NULL DEFAULT -1, " +
-                "`lastLookupCount` INTEGER NOT NULL DEFAULT -1, " +
-                "`firstAtSec` INTEGER NOT NULL DEFAULT 0, `lastAtSec` INTEGER NOT NULL DEFAULT 0, " +
-                "PRIMARY KEY(`sentenceId`), " +
-                "FOREIGN KEY(`sentenceId`) REFERENCES `corpus_sentence`(`id`) " +
-                "ON UPDATE NO ACTION ON DELETE CASCADE)",
-        )
-        db.execSQL(
-            "CREATE TABLE IF NOT EXISTS `corpus_explain` (`sentenceId` INTEGER NOT NULL, " +
-                "`signature` TEXT NOT NULL, `text` TEXT NOT NULL, `createdAtSec` INTEGER NOT NULL, " +
-                "PRIMARY KEY(`sentenceId`, `signature`), " +
-                "FOREIGN KEY(`sentenceId`) REFERENCES `corpus_sentence`(`id`) " +
-                "ON UPDATE NO ACTION ON DELETE CASCADE)",
+            "CREATE TABLE IF NOT EXISTS `makeup_state` (`id` INTEGER NOT NULL, `cards` INTEGER NOT NULL, " +
+                "`grantFloor` INTEGER NOT NULL, `lastStreak` INTEGER NOT NULL, PRIMARY KEY(`id`))",
         )
     }
 }
@@ -483,4 +359,6 @@ val MIGRATIONS = arrayOf(
     MIGRATION_18_19,
     MIGRATION_19_20,
     MIGRATION_20_21,
+    MIGRATION_21_22,
+    MIGRATION_22_23,
 )

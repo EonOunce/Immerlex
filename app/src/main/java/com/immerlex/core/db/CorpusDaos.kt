@@ -16,6 +16,9 @@ interface CorpusArticleDao {
     @Query("SELECT * FROM corpus_article WHERE sourceType = :type AND sourceKey = :key LIMIT 1")
     suspend fun bySource(type: String, key: String): CorpusArticleEntity?
 
+    @Query("SELECT * FROM corpus_article WHERE id = :id LIMIT 1")
+    suspend fun byId(id: Long): CorpusArticleEntity?
+
     /** 语料管理页：一次把句子数也数出来，不按文章逐条再查一遍。 */
     @Query(
         "SELECT a.`id` AS `id`, a.`title` AS `title`, a.`source` AS `source`, a.`url` AS `url`, " +
@@ -62,23 +65,80 @@ interface CorpusSentenceDao {
     )
     suspend fun playableCount(): Int
 
-    /** 选句只看可练句（切成过块的），练习记录左连接带出来，没练过的按 0 / null 解。 */
+    /** 既切得出块、又在原文页读过的句子数——长难句入口与练习选句同一把尺。 */
     @Query(
-        "SELECT s.`id` AS `id`, s.`text` AS `text`, s.`tokenCount` AS `tokenCount`, " +
+        "SELECT COUNT(*) FROM `corpus_sentence` s " +
+            "WHERE s.`readAtSec` IS NOT NULL " +
+            "AND EXISTS (SELECT 1 FROM `corpus_chunk` c WHERE c.`sentenceId` = s.`id`)",
+    )
+    suspend fun readPlayableCount(): Int
+
+    /** 选句只看可练句（切成过块的）**且原文页读过**的；练习记录左连接带出来，没练过的按 0 / null 解。 */
+    @Query(
+        "SELECT s.`id` AS `id`, s.`text` AS `text`, s.`tokenCount` AS `tokenCount`, s.`readAtSec` AS `readAtSec`, " +
             "p.`visits` AS `visits`, p.`lastAtSec` AS `lastAtSec` " +
             "FROM `corpus_sentence` s LEFT JOIN `corpus_practice` p ON p.`sentenceId` = s.`id` " +
             "WHERE EXISTS (SELECT 1 FROM `corpus_chunk` c WHERE c.`sentenceId` = s.`id`)",
     )
     suspend fun playableCandidates(): List<CorpusSentencePracticeRow>
+
+    /**
+     * 原文页读过一段：只写 `readAtSec`，而且是第一次写。
+     *
+     * 不动 `updatedAtSec`——那一列进了同步指纹，读一篇不该让下次下载前多问一句「本机又动过」；
+     * `IS NULL` 让重复滚过同一段不会把时刻一天天推来推去。
+     */
+    @Query(
+        "UPDATE `corpus_sentence` SET `readAtSec` = :nowSec " +
+            "WHERE `articleId` = :articleId AND `paragraph` = :paragraph AND `readAtSec` IS NULL",
+    )
+    suspend fun markParagraphRead(articleId: Long, paragraph: Int, nowSec: Long)
+
+    /**
+     * 原文页的一页：按段落分好的一组句子，带着各自的译文（没译过是 null）。
+     * `LEFT JOIN` 而不是两次查询——翻整篇时一次读完，界面上不出现"半句有译文"的中间态。
+     */
+    @Query(
+        "SELECT s.`id` AS `sentenceId`, s.`seq` AS `seq`, s.`paragraph` AS `paragraph`, s.`text` AS `text`, " +
+            "s.`readAtSec` AS `readAtSec`, t.`zh` AS `zh` " +
+            "FROM `corpus_sentence` s LEFT JOIN `corpus_translation` t ON t.`sentenceId` = s.`id` " +
+            "WHERE s.`articleId` = :articleId ORDER BY s.`paragraph`, s.`seq`",
+    )
+    suspend fun paragraphsOf(articleId: Long): List<CorpusSentenceLineRow>
+
+    /**
+     * 这一篇里还没译出的句子，按原文顺序。整篇翻完靠它决定"还剩哪些"——
+     * 已经译过的不重问，所以中途失败再点一次只补没做完的那几句。
+     */
+    @Query(
+        "SELECT s.`id` AS `sentenceId`, s.`text` AS `text` FROM `corpus_sentence` s " +
+            "WHERE s.`articleId` = :articleId AND s.`id` NOT IN (SELECT `sentenceId` FROM `corpus_translation`) " +
+            "ORDER BY s.`paragraph`, s.`seq`",
+    )
+    suspend fun untranslated(articleId: Long): List<CorpusSentenceTextRow>
 }
+
+/** [CorpusSentenceDao.untranslated] 的一行：一句还没译的原文。 */
+data class CorpusSentenceTextRow(val sentenceId: Long, val text: String)
 
 /** [CorpusSentenceDao.playableCandidates] 的窄投影。 */
 data class CorpusSentencePracticeRow(
     val id: Long,
     val text: String,
     val tokenCount: Int,
+    val readAtSec: Long?,
     val visits: Int?,
     val lastAtSec: Long?,
+)
+
+/** [CorpusSentenceDao.paragraphsOf] 的一行：一句原文与它已有的译文。 */
+data class CorpusSentenceLineRow(
+    val sentenceId: Long,
+    val seq: Int,
+    val paragraph: Int,
+    val text: String,
+    val readAtSec: Long?,
+    val zh: String?,
 )
 
 @Dao
@@ -141,5 +201,27 @@ interface CorpusExplainDao {
     suspend fun textFor(sentenceId: Long, signature: String): String?
 
     @Query("SELECT COUNT(*) FROM corpus_explain")
+    suspend fun count(): Int
+}
+
+@Dao
+interface CorpusTranslationDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: CorpusTranslationEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(entities: List<CorpusTranslationEntity>)
+
+    @Query("SELECT zh FROM corpus_translation WHERE sentenceId = :sentenceId")
+    suspend fun zhFor(sentenceId: Long): String?
+
+    /** 这一篇已经译出了几句——原文页那句「已译 N / M」数它，只数这一篇的。 */
+    @Query(
+        "SELECT COUNT(*) FROM `corpus_translation` t " +
+            "JOIN `corpus_sentence` s ON s.`id` = t.`sentenceId` WHERE s.`articleId` = :articleId",
+    )
+    suspend fun countByArticle(articleId: Long): Int
+
+    @Query("SELECT COUNT(*) FROM corpus_translation")
     suspend fun count(): Int
 }

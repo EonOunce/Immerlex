@@ -2,9 +2,6 @@ package com.immerlex.feature.quiz
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,9 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
@@ -48,7 +43,9 @@ import com.immerlex.app.ui.ImmerlexColors
 import com.immerlex.app.ui.LocalAppearance
 import com.immerlex.app.ui.SpeechProblem
 import com.immerlex.app.ui.WordSpeaker
+import com.immerlex.app.ui.detectTapOnly
 import com.immerlex.app.ui.rememberWordSpeaker
+import com.immerlex.app.ui.readingStyle
 import com.immerlex.core.quiz.QuizMode
 import com.immerlex.core.quiz.QuizOption
 import com.immerlex.core.quiz.QuizQuestion
@@ -212,11 +209,13 @@ private fun PromptCard(
                             },
                         ),
                     onTextLayout = { layout = it },
-                    style = if (isHeadwordPrompt(question.type)) {
-                        MaterialTheme.typography.headlineMedium
-                    } else {
-                        MaterialTheme.typography.bodyLarge
-                    },
+                    style = readingStyle(
+                        if (isHeadwordPrompt(question.type)) {
+                            MaterialTheme.typography.headlineMedium
+                        } else {
+                            MaterialTheme.typography.bodyLarge
+                        },
+                    ),
                     fontWeight = if (isHeadwordPrompt(question.type)) FontWeight.Bold else FontWeight.Normal,
                 )
                 // 朗读按钮的位置一直占着：出现或消失都不挤动题干，栏位不会跟着变形。
@@ -269,7 +268,7 @@ private fun OptionCard(
                 Text(
                     option.text,
                     modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = readingStyle(MaterialTheme.typography.bodyLarge),
                 )
                 if (answered && option.correct) {
                     Tag(stringResource(R.string.quiz_option_correct), MaterialTheme.colorScheme.primary)
@@ -278,7 +277,11 @@ private fun OptionCard(
                 }
             }
             if (answered && option.gloss.isNotBlank() && option.gloss != option.text) {
-                Text(option.gloss, style = MaterialTheme.typography.bodySmall, color = ImmerlexColors.Meta)
+                Text(
+                    option.gloss,
+                    style = readingStyle(MaterialTheme.typography.bodySmall),
+                    color = ImmerlexColors.Meta,
+                )
             }
         }
     }
@@ -327,16 +330,3 @@ internal fun isHeadwordPrompt(type: QuizType): Boolean = type == QuizType.EN_ZH
 /** 朗读按钮那一格固定多宽多高：它在不在，题干都按同一个宽度排版。 */
 private val SPEAK_SLOT_WIDTH = 64.dp
 private val SPEAK_SLOT_HEIGHT = 40.dp
-
-/**
- * 只认一次轻点。长按交给文字选中（选择器会吃掉后续事件，这里就取消），
- * 所以压住复制时不会顺手触发查词。
- */
-private suspend fun PointerInputScope.detectTapOnly(onTap: (Offset) -> Unit) {
-    awaitEachGesture {
-        awaitFirstDown(requireUnconsumed = false)
-        val up = waitForUpOrCancellation() ?: return@awaitEachGesture
-        up.consume()
-        onTap(up.position)
-    }
-}

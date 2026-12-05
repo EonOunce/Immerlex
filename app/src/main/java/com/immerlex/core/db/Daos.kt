@@ -347,6 +347,15 @@ interface DailyLoopDao {
 }
 
 @Dao
+interface MakeupStateDao {
+    @Query("SELECT * FROM makeup_state WHERE id = 1")
+    suspend fun get(): MakeupStateEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entity: MakeupStateEntity)
+}
+
+@Dao
 interface ReadingPositionDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: ReadingPositionEntity)

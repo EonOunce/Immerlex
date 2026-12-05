@@ -9,8 +9,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,38 +22,31 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import android.text.format.DateUtils
 import com.immerlex.app.R
 import com.immerlex.app.ui.ImmerlexColors
 import com.immerlex.app.ui.LocalAppearance
-import com.immerlex.core.ai.ShortPlan
 import com.immerlex.core.ai.ShortTone
 import com.immerlex.core.db.ShortRow
 
@@ -75,7 +66,7 @@ private fun shelfPalette(seed: String, dark: Boolean): Pair<Color, Color> {
 }
 
 /**
- * 书架整页。正在读的那本摊在最上面，其余连载排成色块方卡，短篇另起一区。
+ * 书架整页。正在读的那本摊在最上面，其余连载排成色块方卡，短篇与外刊另起一区。
  * 这里只负责"换一本"和"接着读"；改正文、删章仍留在阅读页。
  */
 @Composable
@@ -85,6 +76,8 @@ fun ShelfPage(
     onOpenShort: (Long) -> Unit,
     onNewBook: () -> Unit,
     onWriteShort: () -> Unit,
+    onOpenArticle: (Long) -> Unit,
+    onOpenCorpus: () -> Unit,
     onRequestDeleteShorts: (List<Long>) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -183,12 +176,24 @@ fun ShelfPage(
                     )
                 }
             }
+            articleSection(
+                articles = state.articles,
+                dark = dark,
+                onOpenArticle = {
+                    onOpenArticle(it)
+                    onBack()
+                },
+                onManage = {
+                    onOpenCorpus()
+                    onBack()
+                },
+            )
         }
     }
 }
 
 @Composable
-private fun SectionHeader(title: String, action: String, onAction: () -> Unit) {
+internal fun SectionHeader(title: String, action: String, onAction: () -> Unit) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
             title,
@@ -242,7 +247,7 @@ private fun ReadingNowCard(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ShelfCard(
+internal fun ShelfCard(
     label: String,
     meta: String,
     seed: String,
@@ -311,83 +316,3 @@ private fun shortToneLabel(short: ShortRow?): String = when {
     short.toneText.isNotBlank() -> short.toneText
     else -> stringResource(toneLabel(ShortTone.of(short.genre)))
 }
-
-/** 写短篇：这篇想写什么（可不填）+ 腔调（三个预设，或自己说一句）。 */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun ShortComposer(onDismiss: () -> Unit, onWrite: (ShortPlan) -> Unit) {
-    var idea by rememberSaveable { mutableStateOf("") }
-    var tone by rememberSaveable { mutableStateOf(ShortTone.EVERYMAN) }
-    var ownTone by rememberSaveable { mutableStateOf("") }
-    var custom by rememberSaveable { mutableStateOf(false) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.shelf_short_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = idea,
-                    onValueChange = { idea = it.take(MAX_SHORT_IDEA) },
-                    label = { Text(stringResource(R.string.short_idea_label)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    ShortTone.entries.forEach { entry ->
-                        ToneChip(stringResource(toneLabel(entry)), !custom && entry == tone) {
-                            custom = false
-                            tone = entry
-                        }
-                    }
-                    ToneChip(stringResource(R.string.short_tone_custom), custom) { custom = true }
-                }
-                if (custom) {
-                    OutlinedTextField(
-                        value = ownTone,
-                        onValueChange = { ownTone = it.take(MAX_SHORT_TONE) },
-                        label = { Text(stringResource(R.string.short_own_tone_label)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    onWrite(
-                        ShortPlan(
-                            tone = tone,
-                            toneText = if (custom) ownTone.trim() else "",
-                            idea = idea.trim(),
-                        ),
-                    )
-                },
-            ) { Text(stringResource(R.string.short_write_action)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
-    )
-}
-
-@Composable
-private fun ToneChip(label: String, picked: Boolean, onClick: () -> Unit) {
-    FilterChip(
-        selected = picked,
-        onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
-        label = { Text(label) },
-    )
-}
-
-internal fun toneLabel(tone: ShortTone): Int = when (tone) {
-    ShortTone.EVERYMAN -> R.string.short_tone_everyman
-    ShortTone.LUSH -> R.string.short_tone_lush
-    ShortTone.COLD -> R.string.short_tone_cold
-}
-
-private const val MAX_SHORT_IDEA = 120
-private const val MAX_SHORT_TONE = 80

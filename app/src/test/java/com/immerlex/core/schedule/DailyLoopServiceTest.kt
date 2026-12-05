@@ -5,14 +5,17 @@ import com.immerlex.core.db.LOG_KIND_LEARN
 import com.immerlex.core.db.LOG_KIND_RECALL
 import com.immerlex.core.db.LOG_SOURCE_QUIZ
 import com.immerlex.core.db.LOG_SOURCE_READER
+import com.immerlex.core.db.MakeupStateEntity
 import com.immerlex.core.db.ReviewLogEntity
 import com.immerlex.core.db.WordEntity
 import com.immerlex.testsupport.FakeDailyLoopDao
+import com.immerlex.testsupport.FakeMakeupStateDao
 import com.immerlex.testsupport.FakeReviewLogDao
 import com.immerlex.testsupport.FakeWordDao
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
@@ -21,8 +24,8 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 
 /**
- * 服务层只做两件事：把已有事实拼成 [DailyInfo]，以及把"过后查不到"的两件写进 daily_loop。
- * 规则本身的边界测在 [DailyLoopTest]。
+ * 服务层只做三件事：把已有事实拼成 [DailyInfo]、把"过后查不到"的写进 `daily_loop` 与 `makeup_state`、
+ * 以及把一张补签卡落在具体的那一天。规则本身的边界测在 [DailyLoopTest]。
  */
 class DailyLoopServiceTest {
 
@@ -31,10 +34,13 @@ class DailyLoopServiceTest {
     private val loop = FakeDailyLoopDao()
     private val logs = FakeReviewLogDao()
     private val words = FakeWordDao()
+    private val makeup = FakeMakeupStateDao()
 
-    private fun service(zone: ZoneId = shanghai) = DailyLoopService(loop, logs, words, zone)
+    private fun service(zone: ZoneId = shanghai) = DailyLoopService(loop, logs, words, makeup, zone)
 
-    /** [daysAgo] 天前的本地中午，记一次"忘了"以外的评分。 */
+    private fun day(offset: Long): Long = LocalDate.of(2026, 10, 28).plusDays(offset).toEpochDay()
+
+    /** [daysAgo] 天前的本地中午，记一次复习。 */
     private suspend fun reviewAt(
         daysAgo: Int,
         wordId: Long = 1,
@@ -50,37 +56,59 @@ class DailyLoopServiceTest {
         )
     }
 
+    /** [offset] 天前干满了全部任务（到期词清零）。 */
+    private suspend fun completed(offset: Long) {
+        loop.upsert(DailyLoopEntity(epochDay = day(offset), dueCleared = true))
+    }
+
     private fun seedWord(id: Long, word: String) {
         words.items[id] = WordEntity(id = id, word = word, source = "test", createdAtSec = 0)
     }
 
     @Test
     fun emptyQueueTodayIsRememberedAsCleared() = runTest {
-        service().info(now, dueCount = 0)
-        val row = loop.items.getValue(ZonedDateTime.ofInstant(now, shanghai).toLocalDate().toEpochDay())
+        val info = service().info(now, dueCount = 0)
+        val row = loop.items.getValue(day(0))
         assertTrue(row.dueCleared)
         assertFalse(row.makeupConsumed)
+        assertEquals(1, info.streakDays)
+        assertTrue(info.clearedToday)
     }
 
     @Test
     fun wordsStillDueLeaveTodayUncleared() = runTest {
-        service().info(now, dueCount = 5)
+        val info = service().info(now, dueCount = 5)
         assertTrue(loop.items.isEmpty())
+        assertEquals(0, info.streakDays)
+        assertFalse(info.clearedToday)
     }
 
     @Test
-    fun grantedMakeupIsWrittenOnceAndReadBackTheSame() = runTest {
-        reviewAt(daysAgo = 0)
-        reviewAt(daysAgo = 2)
-        reviewAt(daysAgo = 5)
-        val first = service().info(now, dueCount = 0)
-        assertTrue(first.makeupGrantedToday)
-        // 今天 + 补回来的昨天 + 前天。
-        assertEquals(3, first.streakDays)
+    fun completingTheDayBridgesTheMostRecentGap() = runTest {
+        completed(-2)
+        completed(-3)
 
-        val second = service().info(now, dueCount = 0)
-        assertEquals(first.streakDays, second.streakDays)
-        assertEquals(listOf(true), loop.items.values.map { it.makeupConsumed })
+        val info = service().info(now, dueCount = 0)
+
+        assertEquals(day(-1), info.autoFillDay)
+        assertEquals(4, info.streakDays)
+        // 同一天再看一遍，答案一样，账本也不会被重写成另一个数。
+        val again = service().info(now, dueCount = 0)
+        assertEquals(info.streakDays, again.streakDays)
+        assertEquals(4, makeup.item?.lastStreak)
+    }
+
+    @Test
+    fun reviewsAloneNoLongerCountAsCompletedDays() = runTest {
+        reviewAt(daysAgo = 0)
+        reviewAt(daysAgo = 1)
+        reviewAt(daysAgo = 2)
+
+        val info = service().info(now, dueCount = 3)
+
+        assertEquals(0, info.streakDays)
+        assertEquals(1, info.reviewedToday)
+        assertTrue(loop.items.isEmpty())
     }
 
     @Test
@@ -92,24 +120,10 @@ class DailyLoopServiceTest {
     }
 
     @Test
-    fun aLateNightReviewBelongsToTheLocalDayNotUtc() = runTest {
-        // 上海 10-27 凌晨 1 点 = UTC 10-26 傍晚，落在哪一天完全取决于时区。
-        // 这里刻意让今天仍有到期词：不写库、不补卡，只比时区对"哪一天打过卡"的判断。
-        val at = ZonedDateTime.of(2026, 10, 27, 1, 0, 0, 0, shanghai)
-        logs.insert(
-            ReviewLogEntity(
-                wordId = 1, rating = 3, source = "reader", reviewEpochSec = at.toEpochSecond(),
-                elapsedDays = 1, scheduledDays = 3, preDueEpochSec = 0,
-            ),
-        )
-        assertEquals(1, service().info(now, dueCount = 5).streakDays)
-        assertEquals(0, service(zone = ZoneId.of("UTC")).info(now, dueCount = 5).streakDays)
-    }
-
-    @Test
     fun aReviewAfterMidnightStillCountsForTheUnfinishedDay() = runTest {
         seedWord(7, "lantern")
         seedWord(8, "pebble")
+        // 昨晚 12 点动过手、昨天又没清完到期词，所以凌晨这半小时仍算昨天。
         reviewAt(daysAgo = 1, wordId = 7)
         val late = ZonedDateTime.of(2026, 10, 28, 0, 30, 0, 0, shanghai)
         logs.insert(
@@ -122,7 +136,7 @@ class DailyLoopServiceTest {
         val info = service().info(late.toInstant(), dueCount = 5)
 
         assertEquals("凌晨背的那一个还算昨天", 2, info.reviewedToday)
-        assertEquals(1, info.streakDays)
+        assertEquals(0, info.streakDays)
     }
 
     @Test
@@ -132,10 +146,11 @@ class DailyLoopServiceTest {
 
         val before = service().info(grace.toInstant(), dueCount = 0)
         assertEquals("没清完之前，今天仍是昨天", 1, before.reviewedToday)
-        assertEquals(LocalDate.of(2026, 10, 27).toEpochDay(), loop.items.keys.single())
+        assertTrue(day(-1) in loop.items.keys)
 
         val after = service().info(grace.plusMinutes(1).toInstant(), dueCount = 0)
         assertEquals("清完到期词，零点就翻页", 0, after.reviewedToday)
+        assertTrue(day(0) in loop.items.keys)
     }
 
     @Test
@@ -167,11 +182,101 @@ class DailyLoopServiceTest {
 
     @Test
     fun storingADayTwiceKeepsBothFlags() = runTest {
-        val day = ZonedDateTime.ofInstant(now, shanghai).toLocalDate().toEpochDay()
-        loop.upsert(DailyLoopEntity(epochDay = day, dueCleared = false, makeupConsumed = true))
+        loop.upsert(DailyLoopEntity(epochDay = day(0), dueCleared = false, makeupConsumed = true))
         service().info(now, dueCount = 0)
-        val row = loop.items.getValue(day)
+        val row = loop.items.getValue(day(0))
         assertTrue(row.dueCleared)
         assertTrue(row.makeupConsumed)
+    }
+
+    @Test
+    fun aCardFillsTheMostRecentGapAndSpendsOneCard() = runTest {
+        makeup.item = MakeupStateEntity(cards = 2)
+        completed(-2)
+
+        val filled = service().useCard(now)
+
+        assertEquals(day(-1), filled)
+        val row = loop.items.getValue(day(-1))
+        assertTrue(row.makeupConsumed)
+        assertFalse(row.dueCleared)
+        assertEquals(1, makeup.item?.cards)
+    }
+
+    @Test
+    fun aCardFilledDayMakesTheStreakCount() = runTest {
+        makeup.item = MakeupStateEntity(cards = 1)
+        completed(-2)
+        completed(-3)
+
+        assertEquals(day(-1), service().useCard(now))
+
+        assertEquals(3, service().info(now, dueCount = 5).streakDays)
+    }
+
+    @Test
+    fun aCardNeverTakesTheDayAutoFillAlreadyBridged() = runTest {
+        makeup.item = MakeupStateEntity(cards = 1)
+        completed(0)
+        completed(-4)
+        completed(-5)
+
+        // 今天清完后 -1 已被自动补上，卡只能去补更早的 -2。
+        assertEquals(day(-2), service().useCard(now))
+        assertFalse(loop.items[day(-1)]?.makeupConsumed == true)
+        assertTrue(loop.items.getValue(day(-2)).makeupConsumed)
+    }
+
+    @Test
+    fun useCardReturnsNullWithoutCards() = runTest {
+        completed(-2)
+
+        assertNull(service().useCard(now))
+        assertFalse(day(-1) in loop.items.keys)
+    }
+
+    @Test
+    fun useCardReturnsNullWithoutAGap() = runTest {
+        makeup.item = MakeupStateEntity(cards = 1)
+        completed(0)
+        completed(-1)
+        completed(-2)
+
+        assertNull(service().useCard(now))
+        assertEquals(1, makeup.item?.cards)
+    }
+
+    @Test
+    fun fourteenClearedDaysEarnACard() = runTest {
+        for (offset in 0 downTo -13L) completed(offset)
+
+        val info = service().info(now, dueCount = 0)
+
+        assertEquals(14, info.streakDays)
+        assertEquals(1, info.cards)
+        assertEquals(1, makeup.item?.cards)
+        assertEquals(14, makeup.item?.grantFloor)
+    }
+
+    @Test
+    fun fiftySixClearedDaysCapAtThreeCards() = runTest {
+        for (offset in 0 downTo -55L) completed(offset)
+
+        assertEquals(3, service().info(now, dueCount = 0).cards)
+        assertEquals(3, makeup.item?.cards)
+    }
+
+    @Test
+    fun aBrokenStreakKeepsCardsButRestartsTheMileage() = runTest {
+        makeup.item = MakeupStateEntity(cards = 2, grantFloor = 28, lastStreak = 30)
+        completed(0)
+        completed(-1)
+        completed(-2)
+
+        service().info(now, dueCount = 0)
+
+        assertEquals(2, makeup.item?.cards)
+        assertEquals(0, makeup.item?.grantFloor)
+        assertEquals(3, makeup.item?.lastStreak)
     }
 }

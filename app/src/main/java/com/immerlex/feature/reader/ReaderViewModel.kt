@@ -11,6 +11,7 @@ import com.immerlex.core.ai.ChapterParser
 import com.immerlex.core.ai.GenerateOutcome
 import com.immerlex.core.ai.Segment
 import com.immerlex.core.ai.ShortPlan
+import com.immerlex.core.corpus.CorpusRepository
 import com.immerlex.core.db.ChapterDao
 import com.immerlex.core.db.ChapterEntity
 import com.immerlex.core.db.KIND_SERIAL
@@ -50,6 +51,7 @@ class ReaderViewModel(
     private val aiConfig: () -> AiConfig,
     private val notifier: GenerationNotifier,
     private val lookup: WordLookup,
+    private val corpus: CorpusRepository,
     boundary: DayBoundary,
 ) : ViewModel() {
 
@@ -76,6 +78,11 @@ class ReaderViewModel(
     }
 
     fun reload() = viewModelScope.launch { load() }
+
+    /** 打开书架那一刻重读一次外刊列表：刚导入 / 删掉的那一篇不必等换章才出现。 */
+    fun refreshShelf() = viewModelScope.launch {
+        _state.value = _state.value.copy(articles = corpus.summaries())
+    }
 
     fun generate() = writing {
         notifier.runTracked { generator.generate(prefs.genre, prefs.density, prefs.dailyNewLimit) }
@@ -315,6 +322,7 @@ class ReaderViewModel(
         if (chapter != null && chapter.kind == KIND_SERIAL) prefs.genre = chapter.genre
         val books = bookmarks.books(prefs.genre)
         val shorts = chapterDao.shortStories()
+        val articles = corpus.summaries()
         val parsed = chapter?.segmentsJson?.let { ChapterParser.parse(it) }
         if (chapter == null || parsed == null) {
             bookmarks.remember(null)
@@ -325,6 +333,7 @@ class ReaderViewModel(
                 chapters = emptyList(),
                 books = books,
                 shorts = shorts,
+                articles = articles,
                 book = prefs.genre,
             )
             return
@@ -347,6 +356,7 @@ class ReaderViewModel(
             chapters = chapters,
             books = books,
             shorts = shorts,
+            articles = articles,
             book = prefs.genre,
         )
         grading.refreshMarks()

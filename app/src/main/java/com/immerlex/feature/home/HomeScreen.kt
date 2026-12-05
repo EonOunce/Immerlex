@@ -49,7 +49,9 @@ import com.immerlex.app.ui.FishIcon
 import com.immerlex.app.ui.ImmerlexColors
 import com.immerlex.app.ui.LocalAccent
 import com.immerlex.app.ui.LocalAppearance
+import com.immerlex.app.ui.PillChip
 import com.immerlex.app.ui.capsule
+import java.time.LocalDate
 
 @Composable
 fun HomeScreen(
@@ -103,7 +105,7 @@ fun HomeScreen(
         SmallStatLine(state)
 
         RecentCard(days = state.heat, trend = state.trend)
-        MakeupLine(state)
+        MakeupLine(state = state, onUseCard = vm::useMakeupCard)
 
         TrickyEntry(state, onStartTricky)
     }
@@ -271,12 +273,14 @@ private fun QuizEntries(
             onClick = onStartEarly,
         )
         // 长难句永远可点：语料还没导入时进去看的是空态说明，而不是一张按不动的卡。
+        // 卡片数字与练习入口同一把尺：读过的不够一组就写「先读一篇」，不报一个点进去会被拦下的数。
         EntryCard(
             label = stringResource(R.string.home_sentence_card),
-            value = if (state.sentencePlayable > 0) {
-                stringResource(R.string.home_sentence_card_count, state.sentencePlayable)
-            } else {
-                stringResource(R.string.home_sentence_card_none)
+            value = when {
+                state.sentenceNeedsReading -> stringResource(R.string.home_sentence_card_read_first)
+                state.sentencePlayable > 0 ->
+                    stringResource(R.string.home_sentence_card_count, state.sentencePlayable)
+                else -> stringResource(R.string.home_sentence_card_none)
             },
             dot = ImmerlexColors.Rust,
             enabled = !state.loading,
@@ -386,13 +390,40 @@ private fun SmallStatLine(state: HomeState) {
     )
 }
 
-/** 补卡是"漏一天不归零"的唯一机制，所以它用没用过要摆在明面上。 */
+/**
+ * 补签只回答两件事：今天干满把所有任务做完时自动补回了哪一天，以及手上攒的卡能补最近哪一天。
+ * 既没有自动补回、手上也没有卡时整行不出现。
+ */
 @Composable
-private fun MakeupLine(state: HomeState) {
-    val text = when {
-        state.makeupPending -> R.string.home_makeup_pending
-        state.makeupUsedThisWeek -> R.string.home_makeup_used
-        else -> R.string.home_makeup_unused
+private fun MakeupLine(state: HomeState, onUseCard: () -> Unit) {
+    val autoDay = state.makeupAutoDay
+    if (autoDay == null && state.makeupCards == 0) return
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (autoDay != null) {
+                Text(
+                    stringResource(R.string.home_makeup_auto, dayLabel(autoDay)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ImmerlexColors.Body,
+                )
+            }
+            if (state.makeupCards > 0) {
+                Text(
+                    stringResource(R.string.home_makeup_cards, state.makeupCards),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ImmerlexColors.Body,
+                )
+            }
+        }
+        val target = state.makeupTarget
+        if (state.makeupCards > 0 && target != null) {
+            PillChip(text = stringResource(R.string.home_makeup_use, dayLabel(target)), onClick = onUseCard)
+        }
     }
-    Text(stringResource(text), style = MaterialTheme.typography.bodySmall, color = ImmerlexColors.Body)
+}
+
+@Composable
+private fun dayLabel(epochDay: Long): String {
+    val date = LocalDate.ofEpochDay(epochDay)
+    return stringResource(R.string.home_makeup_date, date.monthValue, date.dayOfMonth)
 }

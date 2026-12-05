@@ -9,10 +9,18 @@ package com.immerlex.core.corpus
 object SentenceSplitter {
     private val PARAGRAPH_BREAK = Regex("\\n\\s*\\n")
 
-    fun split(raw: String): List<String> =
+    fun split(raw: String): List<String> = splitParagraphs(raw).flatten()
+
+    /**
+     * 同上，但保住自然段：一项是一段，段内按句切开。
+     *
+     * 原文阅读页要靠它把句子重新拼回段落——`corpus_article` 里不存正文，
+     * 段落号是唯一能还原版式的线索，丢了就只能整篇挤成一坨。
+     */
+    fun splitParagraphs(raw: String): List<List<String>> =
         raw.split(PARAGRAPH_BREAK)
-            .flatMap { sentencesIn(CorpusText.normalize(it)) }
-            .filter { it.isNotBlank() }
+            .map { paragraph -> sentencesIn(CorpusText.normalize(paragraph)).filter { it.isNotBlank() } }
+            .filter { it.isNotEmpty() }
 
     private fun sentencesIn(text: String): List<String> {
         if (text.isEmpty()) return emptyList()

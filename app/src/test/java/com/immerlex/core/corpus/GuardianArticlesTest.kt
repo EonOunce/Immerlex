@@ -15,29 +15,38 @@ class GuardianArticlesTest {
 
     @Test
     fun theSearchUrlAsksForOneSmallPageOfNewestStoriesWithTheirBodies() {
-        val url = GuardianArticles.searchUrl("abc123")
+        val url = GuardianArticles.searchUrl("abc123", GuardianSection.WORLD)
 
         assertEquals(
             "https://content.guardianapis.com/search?page-size=10&order-by=newest" +
-                "&show-fields=bodyText&api-key=abc123",
+                "&show-fields=bodyText&section=world&api-key=abc123",
             url,
         )
     }
 
     @Test
+    fun theSixSectionsAreTheOnesGuardianItselfRecognises() {
+        assertEquals(
+            listOf("world", "business", "technology", "science", "culture", "education"),
+            GuardianSection.entries.map { it.id },
+        )
+    }
+
+    @Test
     fun thePageSizeIsClampedToWhatADeveloperKeyMayAskFor() {
-        assertTrue(GuardianArticles.searchUrl("k", pageSize = 0).contains("page-size=1"))
-        assertTrue(GuardianArticles.searchUrl("k", pageSize = 500).contains("page-size=10"))
-        assertTrue(GuardianArticles.searchUrl("k", pageSize = 4).contains("page-size=4"))
+        assertTrue(GuardianArticles.searchUrl("k", GuardianSection.SCIENCE, pageSize = 0).contains("page-size=1"))
+        assertTrue(GuardianArticles.searchUrl("k", GuardianSection.SCIENCE, pageSize = 500).contains("page-size=10"))
+        assertTrue(GuardianArticles.searchUrl("k", GuardianSection.SCIENCE, pageSize = 4).contains("page-size=4"))
     }
 
     @Test
     fun theKeyAndTheQueryAreEncodedAndAnEmptyQueryIsLeftOut() {
-        val url = GuardianArticles.searchUrl("a b&c", query = "post graduate")
+        val url = GuardianArticles.searchUrl("a b&c", GuardianSection.BUSINESS, query = "post graduate")
 
         assertTrue(url.endsWith("&api-key=a+b%26c"))
         assertTrue(url.contains("&q=post+graduate"))
-        assertFalse(GuardianArticles.searchUrl("k").contains("&q="))
+        assertTrue(url.contains("&section=business"))
+        assertFalse(GuardianArticles.searchUrl("k", GuardianSection.WORLD).contains("&q="))
     }
 
     @Test

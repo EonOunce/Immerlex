@@ -1,6 +1,5 @@
 package com.immerlex.feature.sentence
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,14 +16,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.immerlex.app.R
 import com.immerlex.app.ui.ImmerlexColors
 
 /**
- * 三条导入路各一张对话框：粘正文、给网址、填 key 取 Guardian。
- * 这里只收字，切句与写库都在 core 那一份 `CorpusImporter` 里。
+ * 另外两条导入路：粘正文、给网址。这里只收字，切句与写库都在 core 那一份 `CorpusImporter` 里。
+ * Guardian 那一路自己一张两步对话框（`CorpusGuardian.kt`）。
  */
 @Composable
 internal fun TextImportDialog(
@@ -115,68 +113,8 @@ internal fun UrlImportDialog(
     )
 }
 
-/**
- * 第一次点导入必须连带确认那一句许可：key 是用户自己的、只非商用。
- * 这一台机器确认过一次就不再挡着（`guardianTermsAccepted`）。
- */
-@Composable
-internal fun GuardianImportDialog(
-    key: String,
-    saved: Boolean,
-    needTerms: Boolean,
-    busy: Boolean,
-    onChange: (String) -> Unit,
-    onDismiss: () -> Unit,
-    onSubmit: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.corpus_guardian_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(
-                    value = key,
-                    onValueChange = { onChange(it.take(MAX_KEY).trim()) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    enabled = !busy,
-                    label = { Text(stringResource(R.string.corpus_guardian_key_hint)) },
-                    supportingText = if (saved) {
-                        { Text(stringResource(R.string.corpus_guardian_key_saved)) }
-                    } else {
-                        null
-                    },
-                    visualTransformation = PasswordVisualTransformation(),
-                )
-                if (needTerms) {
-                    Text(
-                        stringResource(R.string.corpus_guardian_terms),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ImmerlexColors.Meta,
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = onSubmit, enabled = (key.isNotBlank() || saved) && !busy) {
-                Text(
-                    stringResource(
-                        when {
-                            busy -> R.string.corpus_importing
-                            needTerms -> R.string.corpus_guardian_terms_ok
-                            else -> R.string.corpus_action_import
-                        },
-                    ),
-                )
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
-    )
-}
-
 private const val MAX_TITLE = 200
 private const val MAX_URL = 2_000
-private const val MAX_KEY = 200
 
 /** 一篇外刊万字也就两三万字符；再长的粘贴多半是把整本书倒进来了。 */
 internal const val MAX_BODY = 120_000

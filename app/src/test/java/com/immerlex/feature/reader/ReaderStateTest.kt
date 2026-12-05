@@ -30,6 +30,7 @@ class ReaderStateTest {
         chapters = emptyList(),
         books = emptyList(),
         shorts = emptyList(),
+        articles = emptyList(),
         book = book,
     )
 

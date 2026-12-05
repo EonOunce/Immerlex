@@ -49,7 +49,13 @@ private class ReaderOverlays {
 }
 
 @Composable
-fun ReaderScreen(vm: ReaderViewModel, keyMap: KeyMap, onOpenSettings: () -> Unit) {
+fun ReaderScreen(
+    vm: ReaderViewModel,
+    keyMap: KeyMap,
+    onOpenSettings: () -> Unit,
+    onOpenArticle: (Long) -> Unit,
+    onOpenCorpus: () -> Unit,
+) {
     val state by vm.state.collectAsStateWithLifecycle()
     val widthDp = LocalConfiguration.current.screenWidthDp
     val panes = remember(widthDp) { readerPanesOf(widthDp) }
@@ -99,6 +105,8 @@ fun ReaderScreen(vm: ReaderViewModel, keyMap: KeyMap, onOpenSettings: () -> Unit
                 padding = padding,
                 onOpenSettings = onOpenSettings,
                 onToggleEnglish = { englishOnly = !englishOnly },
+                onOpenArticle = onOpenArticle,
+                onOpenCorpus = onOpenCorpus,
                 onKey = keyHandler,
             )
         }
@@ -107,7 +115,7 @@ fun ReaderScreen(vm: ReaderViewModel, keyMap: KeyMap, onOpenSettings: () -> Unit
     if (!panes.card) {
         state.selected?.let { word -> ReaderWordCard(vm, state, asPane = false, word = word, onKey = keyHandler) }
     }
-    ReaderSheets(overlays, vm, state)
+    ReaderSheets(overlays, vm, state, onOpenArticle, onOpenCorpus)
     ReaderDialogs(overlays, vm, state)
 }
 
@@ -122,6 +130,8 @@ private fun ReaderPanes(
     padding: PaddingValues,
     onOpenSettings: () -> Unit,
     onToggleEnglish: () -> Unit,
+    onOpenArticle: (Long) -> Unit,
+    onOpenCorpus: () -> Unit,
     onKey: (Int) -> Boolean,
 ) {
     Row(modifier = Modifier.fillMaxSize().padding(padding)) {
@@ -159,7 +169,10 @@ private fun ReaderPanes(
                     onToggleEnglish = onToggleEnglish,
                     onGenerate = vm::generate,
                     onOpenChapters = { overlays.chaptersOpen = true },
-                    onOpenShelf = { overlays.shelfOpen = true },
+                    onOpenShelf = {
+                        vm.refreshShelf()
+                        overlays.shelfOpen = true
+                    },
                     onRewrite = { overlays.rewriteOpen = state.chapterId != 0L },
                     onDelete = { overlays.deleteTarget = state.chapterId },
                 )
@@ -191,7 +204,13 @@ private fun ReaderPanes(
 }
 
 @Composable
-private fun ReaderSheets(overlays: ReaderOverlays, vm: ReaderViewModel, state: ReaderState) {
+private fun ReaderSheets(
+    overlays: ReaderOverlays,
+    vm: ReaderViewModel,
+    state: ReaderState,
+    onOpenArticle: (Long) -> Unit,
+    onOpenCorpus: () -> Unit,
+) {
     if (overlays.chaptersOpen) {
         ChapterSheet(
             chapters = state.chapters,
@@ -219,6 +238,8 @@ private fun ReaderSheets(overlays: ReaderOverlays, vm: ReaderViewModel, state: R
             onOpenShort = vm::openChapter,
             onNewBook = { overlays.newBookOpen = true },
             onWriteShort = { overlays.composerOpen = true },
+            onOpenArticle = onOpenArticle,
+            onOpenCorpus = onOpenCorpus,
             onRequestDeleteShorts = { ids ->
                 overlays.shelfOpen = false
                 vm.deleteShorts(ids)

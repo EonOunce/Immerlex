@@ -2,6 +2,8 @@ package com.immerlex.feature.sentence
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.immerlex.core.corpus.Assembled
+import com.immerlex.core.corpus.AssemblySentence
 import com.immerlex.core.corpus.CorpusExplainService
 import com.immerlex.core.corpus.CorpusSessionService
 import com.immerlex.core.corpus.ExplainOutcome
@@ -48,11 +50,10 @@ data class SentenceState(
     val task: SentenceTask? get() = tasks.getOrNull(index)
     val selfWrite: Boolean get() = task?.selection?.mode == PracticeMode.SELF_WRITE
 
-    /** 提交那一刻拼出来的那一句：块与块之间留一个空格，块内原文不动。 */
-    val assembled: String
-        get() = task?.let { current ->
-            picks.mapNotNull { current.board.cardOf(it)?.text }.joinToString(" ")
-        }.orEmpty()
+    /** 提交那一刻拼出来的那一句：块与块之间照原文补回标点，所以它读起来是一句话。 */
+    val assembled: Assembled
+        get() = task?.let { AssemblySentence.assemble(it.board, it.selection.text, picks) }
+            ?: Assembled("", emptyList())
 
     /** 答案序列是 [0, 1, …]，所以第 k 个位置放的块 id 不是 k 就是放错了。 */
     val pickWrong: List<Boolean> get() = picks.mapIndexed { position, id -> id != position }
@@ -192,7 +193,7 @@ class SentenceViewModel(
             val outcome = explain.ask(
                 sentenceId = task.selection.sentenceId,
                 original = task.selection.text,
-                assembled = current.assembled,
+                assembled = current.assembled.text,
                 picked = current.picks,
             )
             _state.update {

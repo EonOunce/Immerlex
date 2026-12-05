@@ -40,6 +40,22 @@ sealed interface CorpusSyncOutcome {
     ) : CorpusSyncOutcome
 }
 
+/**
+ * 取回一栏的篇目。这一步只读列表，一篇都不写库——用户要先看见标题再挑。
+ *
+ * [Listed] 为空是真的没有（这一栏此刻没有正文够长的文章），不算失败；
+ * [Failed] 才是那一件机器事，与导入路上同一套 [CorpusFailure]。
+ */
+sealed interface GuardianBrowse {
+    data class Listed(val stories: List<GuardianStory>) : GuardianBrowse
+
+    data class Failed(
+        val failure: CorpusFailure,
+        val detail: String = "",
+        val httpStatus: Int? = null,
+    ) : GuardianBrowse
+}
+
 /** 取回来的字节与它自称的类型。类型只用来判「是不是网页」，不用来解码。 */
 data class CorpusResponse(val bytes: ByteArray, val contentType: String = "") {
     fun text(): String = String(bytes, Charsets.UTF_8)
@@ -125,82 +141,89 @@ class CorpusImporter(
 ) {
 
     /** 从别处复制来的正文。来源说不清，就把标题与正文照原样收下。 */
-    suspend fun importText(rawTitle: String, rawBody: String): CorpusSyncOutcome = guard {
-        val body = rawBody.trim()
-        if (body.isBlank()) throw CorpusFetchException(CorpusFailure.EMPTY_BODY, "no text")
-        val hash = CorpusHash.sha256(CorpusText.normalize(body))
-        store(
-            draft(
-                sourceType = "text",
-                sourceKey = hash,
-                title = rawTitle.trim().ifBlank { firstLine(body) },
-                body = body,
-            ),
-        )
-    }
+    suspend fun importText(rawTitle: String, rawBody: String): CorpusSyncOutcome =
+        guard(block = {
+            val body = rawBody.trim()
+            if (body.isBlank()) throw CorpusFetchException(CorpusFailure.EMPTY_BODY, "no text")
+            val hash = CorpusHash.sha256(CorpusText.normalize(body))
+            store(
+                draft(
+                    sourceType = "text",
+                    sourceKey = hash,
+                    title = rawTitle.trim().ifBlank { firstLine(body) },
+                    body = body,
+                ),
+            )
+        }, failed = ::syncFailed)
 
     /** 取一个网页、只认它自己标出来的正文；认不出就拒绝导入，不硬凑一篇。 */
-    suspend fun importUrl(rawUrl: String): CorpusSyncOutcome = guard {
-        val url = canonicalUrl(rawUrl) ?: throw CorpusFetchException(CorpusFailure.BAD_URL, rawUrl.trim())
-        val response = get(url)
-        when (val extraction = ArticleExtractor.extract(response.bytes, response.contentType)) {
-            is Extraction.NotHtml -> throw CorpusFetchException(
-                CorpusFailure.UNSUPPORTED, "${response.contentType.ifBlank { "unknown" }}",
-            )
-
-            is Extraction.Empty -> throw CorpusFetchException(CorpusFailure.EMPTY_BODY, url)
-            is Extraction.Body -> {
-                val body = extraction.paragraphs.joinToString("\n\n")
-                store(
-                    draft(
-                        sourceType = "url",
-                        sourceKey = url,
-                        title = extraction.title,
-                        body = body,
-                        source = URI(url).host.orEmpty().removePrefix("www."),
-                        url = url,
-                    ),
+    suspend fun importUrl(rawUrl: String): CorpusSyncOutcome =
+        guard(block = {
+            val url = canonicalUrl(rawUrl) ?: throw CorpusFetchException(CorpusFailure.BAD_URL, rawUrl.trim())
+            val response = get(url)
+            when (val extraction = ArticleExtractor.extract(response.bytes, response.contentType)) {
+                is Extraction.NotHtml -> throw CorpusFetchException(
+                    CorpusFailure.UNSUPPORTED, "${response.contentType.ifBlank { "unknown" }}",
                 )
-            }
-        }
-    }
 
-    /**
-     * Guardian Open Platform 的最新一批文章。key 由调用方给（加密存储里那一把），
-     * 这里只拼地址、只读返回，绝不把它写进任何一句给用户的话或日志。
-     */
-    suspend fun importGuardian(key: String, query: String = ""): CorpusSyncOutcome = guard {
-        if (key.isBlank()) throw CorpusFetchException(CorpusFailure.NOT_CONFIGURED, "no api key")
-        val response = get(GuardianArticles.searchUrl(key, query))
-        when (val parsed = GuardianArticles.parse(response.text())) {
-            is GuardianParse.Unreadable -> throw CorpusFetchException(CorpusFailure.RESPONSE, "not guardian json")
-            is GuardianParse.Empty -> throw CorpusFetchException(CorpusFailure.EMPTY_BODY, "no stories")
-            is GuardianParse.Stories -> {
-                var total = CorpusSyncOutcome.Stored(added = 0, sentences = 0)
-                parsed.stories.forEach { story ->
-                    total = total.merge(
-                        if (story.id.isBlank() || story.body.isBlank()) {
-                            CorpusSyncOutcome.Stored(added = 0, sentences = 0, skipped = 1)
-                        } else {
-                            store(
-                                draft(
-                                    sourceType = "guardian",
-                                    sourceKey = story.id,
-                                    title = story.title,
-                                    body = story.body,
-                                    source = GuardianArticles.SOURCE_NAME,
-                                    url = story.url,
-                                    publishedAtSec = story.publishedAtSec,
-                                    licenseNote = GuardianArticles.LICENSE_NOTE,
-                                ),
-                            )
-                        },
+                is Extraction.Empty -> throw CorpusFetchException(CorpusFailure.EMPTY_BODY, url)
+                is Extraction.Body -> {
+                    val body = extraction.paragraphs.joinToString("\n\n")
+                    store(
+                        draft(
+                            sourceType = "url",
+                            sourceKey = url,
+                            title = extraction.title,
+                            body = body,
+                            source = URI(url).host.orEmpty().removePrefix("www."),
+                            url = url,
+                        ),
                     )
                 }
-                total
             }
-        }
-    }
+        }, failed = ::syncFailed)
+
+    /**
+     * 先取一栏的篇目：一次 GET，只拿标题与正文，一篇都不写库。
+     *
+     * key 由调用方给（加密存储里那一把），这里只拼地址、只读返回，
+     * 绝不把它写进任何一句给用户的话或日志。开发者档一秒一次，所以换栏目就是用户再点一次。
+     */
+    suspend fun browseGuardian(key: String, section: GuardianSection): GuardianBrowse =
+        guard(block = {
+            if (key.isBlank()) throw CorpusFetchException(CorpusFailure.NOT_CONFIGURED, "no api key")
+            val response = get(GuardianArticles.searchUrl(key, section))
+            when (val parsed = GuardianArticles.parse(response.text())) {
+                is GuardianParse.Unreadable -> throw CorpusFetchException(CorpusFailure.RESPONSE, "not guardian json")
+                is GuardianParse.Empty -> GuardianBrowse.Listed(emptyList())
+                is GuardianParse.Stories -> GuardianBrowse.Listed(parsed.stories)
+            }
+        }, failed = ::browseFailed)
+
+    /**
+     * 把刚才那一页里挑中的几篇收进库——**不再发请求**，用的就是上一次返回的正文。
+     *
+     * 一篇一个事务，所以中间库写坏了，前面那几篇照旧留下、报「本机写坏了」。
+     */
+    suspend fun importGuardianStories(stories: List<GuardianStory>): CorpusSyncOutcome =
+        guard(block = {
+            var total = CorpusSyncOutcome.Stored(added = 0, sentences = 0)
+            stories.forEach { story ->
+                total = total.merge(store(guardianDraft(story)))
+            }
+            total
+        }, failed = ::syncFailed)
+
+    private suspend fun guardianDraft(story: GuardianStory) = draft(
+        sourceType = "guardian",
+        sourceKey = story.id,
+        title = story.title,
+        body = story.body,
+        source = GuardianArticles.SOURCE_NAME,
+        url = story.url,
+        publishedAtSec = story.publishedAtSec,
+        licenseNote = GuardianArticles.LICENSE_NOTE,
+    )
 
     private suspend fun draft(
         sourceType: String,
@@ -213,7 +236,11 @@ class CorpusImporter(
         licenseNote: String = "",
     ): CorpusArticleDraft {
         val known = vocabulary.predicate()
-        val sentences = SentenceSplitter.split(body).map { ChunkIndexer.draftOf(it, known) }
+        val sentences = buildList {
+            SentenceSplitter.splitParagraphs(body).forEachIndexed { index, paragraph ->
+                paragraph.forEach { add(ChunkIndexer.draftOf(it, known, index)) }
+            }
+        }
         return CorpusArticleDraft(
             sourceType = sourceType,
             sourceKey = sourceKey,
@@ -250,20 +277,34 @@ class CorpusImporter(
         throw CorpusFetchException(classify(e), "${e.javaClass.simpleName}: ${e.message.orEmpty()}")
     }
 
-    private suspend fun guard(block: suspend () -> CorpusSyncOutcome): CorpusSyncOutcome = try {
+    /**
+     * 两条路共同的兜底：切句与写库都在 IO 上跑，失败折成那一档机器码。
+     * [failed] 决定坏消息穿到哪一层去——取列表报 [GuardianBrowse.Failed]，导入报 [CorpusSyncOutcome.Failed]。
+     */
+    private suspend fun <T> guard(
+        block: suspend () -> T,
+        failed: (CorpusFailure, String, Int?) -> T,
+    ): T = try {
         withContext(Dispatchers.IO) { block() }
     } catch (e: CorpusFetchException) {
-        CorpusSyncOutcome.Failed(e.failure, e.message, e.httpStatus)
+        failed(e.failure, e.message, e.httpStatus)
     } catch (e: CancellationException) {
         // 页面没了不是「本机写坏了」，取消要照常往上传。
         throw e
     } catch (e: Exception) {
         // 库写不进去是最后一件事：它不是网络问题，别把它报成「连不上」。
-        CorpusSyncOutcome.Failed(
+        failed(
             CorpusFailure.LOCAL,
             "${e.javaClass.simpleName}: ${e.message.orEmpty()}",
+            null,
         )
     }
+
+    private fun syncFailed(failure: CorpusFailure, detail: String, httpStatus: Int?) =
+        CorpusSyncOutcome.Failed(failure, detail, httpStatus)
+
+    private fun browseFailed(failure: CorpusFailure, detail: String, httpStatus: Int?) =
+        GuardianBrowse.Failed(failure, detail, httpStatus)
 }
 
 /** 只留下认得出协议与主机的地址：`mailto:`、`javascript:`、缺主机的都当没填。 */

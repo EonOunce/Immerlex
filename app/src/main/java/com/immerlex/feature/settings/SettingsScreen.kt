@@ -103,6 +103,7 @@ fun SettingsScreen(
                     state.fontScale.toInt(),
                     stringResource(if (state.darkMode) R.string.settings_theme_dark else R.string.settings_theme_light),
                     stringResource(accentLabel(state.accent)),
+                    stringResource(fontLabel(state.font)),
                 ),
                 opened,
             ) {

@@ -4,7 +4,9 @@ import androidx.room.withTransaction
 import com.immerlex.core.db.CorpusArticleEntity
 import com.immerlex.core.db.CorpusChunkEntity
 import com.immerlex.core.db.CorpusSentenceEntity
+import com.immerlex.core.db.CorpusSentenceTextRow
 import com.immerlex.core.db.CorpusTokenEntity
+import com.immerlex.core.db.CorpusTranslationEntity
 import com.immerlex.core.db.ImmerlexDatabase
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +25,7 @@ class CorpusRepository(private val db: ImmerlexDatabase) {
     private val sentences get() = db.corpusSentenceDao()
     private val tokens get() = db.corpusTokenDao()
     private val chunks get() = db.corpusChunkDao()
+    private val translations get() = db.corpusTranslationDao()
 
     suspend fun import(draft: CorpusArticleDraft): CorpusImportOutcome = withContext(Dispatchers.IO) {
         val bodyHash = CorpusHash.sha256(CorpusText.normalize(draft.body))
@@ -58,11 +61,49 @@ class CorpusRepository(private val db: ImmerlexDatabase) {
 
     suspend fun delete(articleId: Long) = withContext(Dispatchers.IO) { articles.delete(articleId) }
 
+    /**
+     * 原文页的一屏。正文不单独存，段落由句子按 `paragraph` 重拼——所以顺序就是入库顺序。
+     *
+     * v22 之前导入的文章每句 `paragraph` 都是 0，整篇读起来就是一大块；重新导入一次才分段。
+     */
+    suspend fun read(articleId: Long): CorpusArticleRead? = withContext(Dispatchers.IO) {
+        val article = articles.byId(articleId) ?: return@withContext null
+        val rows = sentences.paragraphsOf(articleId)
+        CorpusArticleRead(
+            title = article.title,
+            url = article.url,
+            source = article.source,
+            paragraphs = rows.groupBy { it.paragraph }.map { (index, lines) ->
+                CorpusParagraph(
+                    index = index,
+                    lines = lines.map { CorpusLine(it.sentenceId, it.text, it.readAtSec != null, it.zh) },
+                )
+            },
+            sentenceCount = rows.size,
+            translated = translations.countByArticle(articleId),
+        )
+    }
+
+    /** 读到哪一段就整段落一次"读过"。只写第一次，也不碰同步指纹里那一列。 */
+    suspend fun markParagraphRead(articleId: Long, paragraph: Int, at: Instant) =
+        withContext(Dispatchers.IO) { sentences.markParagraphRead(articleId, paragraph, at.epochSecond) }
+
+    suspend fun untranslated(articleId: Long): List<CorpusSentenceTextRow> =
+        withContext(Dispatchers.IO) { sentences.untranslated(articleId) }
+
+    /** 译文逐句落库：一次问一批、写一批，中途断掉前面那几句照旧留下。 */
+    suspend fun saveTranslations(entries: List<CorpusTranslationEntry>) = withContext(Dispatchers.IO) {
+        if (entries.isEmpty()) return@withContext
+        val atSec = Instant.now().epochSecond
+        translations.upsertAll(entries.map { CorpusTranslationEntity(it.sentenceId, it.zh, atSec) })
+    }
+
     suspend fun stats(): CorpusStats = withContext(Dispatchers.IO) {
         CorpusStats(
             articles = articles.count(),
             sentences = sentences.count(),
             playable = sentences.playableCount(),
+            readPlayable = sentences.readPlayableCount(),
         )
     }
 
@@ -98,6 +139,7 @@ class CorpusRepository(private val db: ImmerlexDatabase) {
                 text = text,
                 textHash = CorpusHash.sha256(text),
                 tokenCount = draft.tokens.size,
+                paragraph = draft.paragraph,
                 hasClause = draft.hasClause,
                 updatedAtSec = atSec,
             ),

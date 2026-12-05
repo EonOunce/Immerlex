@@ -23,12 +23,14 @@ data class CorpusArticleDraft(
 /**
  * 一句原文。`text` 只做空白折叠（[CorpusText.normalize]），单词一个不碰。
  * `tokenCount` 由 [tokens] 数出来，不让调用方另报一个可能对不上的数。
+ * [paragraph] 是这一句在原稿里属于第几个自然段（从 0 起）——原文页靠它把句子拼回段落。
  */
 data class CorpusSentenceDraft(
     val text: String,
     val tokens: List<CorpusTokenDraft> = emptyList(),
     val chunks: List<CorpusChunkDraft> = emptyList(),
     val hasClause: Boolean = false,
+    val paragraph: Int = 0,
 )
 
 /** [surface] 是原文小写、保留连字符与撇号；[lemma] 只在规则真查得到候选时才不同。 */
@@ -53,8 +55,17 @@ sealed interface CorpusImportOutcome {
     ) : CorpusImportOutcome
 }
 
-/** 设置页那一行摘要：现在库里有多少篇文章、多少句、其中几句能拿来练。 */
-data class CorpusStats(val articles: Int, val sentences: Int, val playable: Int = 0) {
+/**
+ * 管理页那一行摘要：现在库里有多少篇文章、多少句、其中几句切得出块能拿来练。
+ * [readPlayable] 是其中**读过**的那几句——练习只从这里选，首页入口也照这个数报，
+ * 免得卡上说「3 句可练」、点进去却是「先读一篇」。
+ */
+data class CorpusStats(
+    val articles: Int,
+    val sentences: Int,
+    val playable: Int = 0,
+    val readPlayable: Int = 0,
+) {
     val isEmpty: Boolean get() = articles == 0
 }
 
@@ -67,6 +78,41 @@ data class CorpusArticleSummary(
     val importedAtSec: Long,
     val sentenceCount: Int,
 )
+
+/**
+ * 原文页的一屏：一篇的段落、每段哪几句、每句读过没有与已有译文。
+ *
+ * [CorpusArticleDraft.body] 不落库，所以原文页必须由句子重新拼段落——
+ * 有了第二份正文就会有"两份不一致"的机会，原句一字不改这条靠不存它来守。
+ */
+data class CorpusArticleRead(
+    val title: String,
+    val url: String,
+    val source: String,
+    val paragraphs: List<CorpusParagraph>,
+    val sentenceCount: Int,
+    val translated: Int,
+) {
+    val readCount: Int get() = paragraphs.sumOf { paragraph -> paragraph.lines.count { it.read } }
+
+    val fullyTranslated: Boolean get() = sentenceCount > 0 && translated >= sentenceCount
+}
+
+/** 一个自然段。[index] 是库里的段落号（从 0 起），标记读过按它整段写。 */
+data class CorpusParagraph(val index: Int, val lines: List<CorpusLine>)
+
+/** 原文页上的一句：原文、读过的痕迹、已有的译文。 */
+data class CorpusLine(
+    val sentenceId: Long,
+    val text: String,
+    val read: Boolean,
+    val zh: String?,
+)
+
+/**
+ * 一句的译文。翻译服务按句问、按句写，[sentenceId] 就是那句原文的 id。
+ */
+data class CorpusTranslationEntry(val sentenceId: Long, val zh: String)
 
 /**
  * 全项目对语料正文唯一的"改写"：去掉首尾空白、把连续空白（含换行）折成一个空格。

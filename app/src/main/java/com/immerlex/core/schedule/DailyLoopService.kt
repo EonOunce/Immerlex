@@ -3,6 +3,8 @@ package com.immerlex.core.schedule
 import com.immerlex.core.db.DailyLoopDao
 import com.immerlex.core.db.DailyLoopEntity
 import com.immerlex.core.db.LOG_SOURCE_QUIZ
+import com.immerlex.core.db.MakeupStateDao
+import com.immerlex.core.db.MakeupStateEntity
 import com.immerlex.core.db.ReviewLogDao
 import com.immerlex.core.db.WordDao
 import java.time.DayOfWeek
@@ -21,16 +23,20 @@ data class TodayTally(
 
 /**
  * 今日页的唯一取数入口（docs/adr/0006 第 1 条）：把已经存在的事实拼成 [DailyInfo]，
- * 并顺手记下两件过后查不到的事——今天的到期词清空了、今天用掉了本周的补卡。
+ * 并顺手记下两件过后就查不到的事——今天的到期词清空了、补签卡账本变了。
  *
  * [dueCount] 由调用方从 [ScheduleService.pendingQueue] 传来，而不是在这里另算一遍，
  * 这样阅读页头部和今日页永远说同一个数。它认"今天碰过"，所以测完一组就算清掉一部分到期，
  * 凌晨宽限也就当场结束。
+ *
+ * v5.0 起打卡只认一件事：**当天到期词清零**（docs/adr/0048）。自动补签是纯推导的，不落库；
+ * 手上几张卡、上一张卡发到哪一段里程落在 `makeup_state` 这一行。
  */
 class DailyLoopService(
     private val loopDao: DailyLoopDao,
     private val logDao: ReviewLogDao,
     private val wordDao: WordDao,
+    private val makeupDao: MakeupStateDao,
     private val zone: ZoneId = ZoneId.systemDefault(),
     /** 凌晨那段算不算前一天由它定；默认与今日页、测验、阅读页用同一套规则。 */
     private val boundary: DayBoundary = DayBoundary(loopDao, logDao, zone),
@@ -42,31 +48,70 @@ class DailyLoopService(
         val dayStart = today.atStartOfDay(zone).toEpochSecond()
         val moments = logDao.reviewsSince(today.minusDays(STREAK_LOOKBACK_DAYS.toLong()).atStartOfDay(zone).toEpochSecond())
         val rows = loopDao.since(todayDay - STREAK_LOOKBACK_DAYS)
+        val stored = makeupDao.get() ?: MakeupStateEntity()
         val info = dailyInfoOf(
             DailyLoopInput(
                 today = today,
-                reviewedDays = moments.mapTo(HashSet(moments.size)) { epochDay(it.reviewEpochSec) },
+                // 到期词清零的那一刻，今天就算完成——与 `daily_loop` 里已经落过的行合在一起。
                 clearedDays = rows.filter { it.dueCleared }.mapTo(HashSet()) { it.epochDay }
                     .apply { if (dueCount == 0) add(todayDay) },
-                makeupDays = rows.filter { it.makeupConsumed }.mapTo(HashSet()) { it.epochDay },
+                cardDays = rows.filter { it.makeupConsumed }.mapTo(HashSet()) { it.epochDay },
                 dueCount = dueCount,
                 // 宽限里"今天"还是昨天，凌晨刚背的那几个词也一样要算进来。
                 reviewedToday = moments.filter { it.reviewEpochSec >= dayStart }
                     .map { it.wordId }.distinct().size,
+                ledger = MakeupLedger(stored.cards, stored.grantFloor, stored.lastStreak),
             ),
         )
-        if (dueCount == 0 || info.makeupGrantedToday) {
+        if (dueCount == 0) {
             val existing = loopDao.byDay(todayDay)
-            loopDao.upsert(
-                DailyLoopEntity(
-                    epochDay = todayDay,
-                    dueCleared = existing?.dueCleared == true || dueCount == 0,
-                    makeupConsumed = existing?.makeupConsumed == true || info.makeupGrantedToday,
-                    quizTotal = existing?.quizTotal ?: 0,
+            if (existing?.dueCleared != true) {
+                loopDao.upsert(
+                    DailyLoopEntity(
+                        epochDay = todayDay,
+                        dueCleared = true,
+                        makeupConsumed = existing?.makeupConsumed == true,
+                        quizTotal = existing?.quizTotal ?: 0,
+                    ),
+                )
+            }
+        }
+        val previous = MakeupLedger(stored.cards, stored.grantFloor, stored.lastStreak)
+        if (info.ledger != previous) {
+            makeupDao.upsert(
+                MakeupStateEntity(
+                    cards = info.ledger.cards,
+                    grantFloor = info.ledger.grantFloor,
+                    lastStreak = info.ledger.lastStreak,
                 ),
             )
         }
         return info
+    }
+
+    /**
+     * 用一张补签卡补最近的那个缺口（今天往前 7 天内），返回补的是哪一天；没卡或没得补返回 null。
+     * 先把那天写成"卡补过"、再扣卡——两步之间被系统杀掉时用户会白赚一次补签，宁可这样也不吞卡。
+     */
+    suspend fun useCard(now: Instant): Long? {
+        val today = boundary.dayOf(now).toEpochDay()
+        val rows = loopDao.since(today - STREAK_LOOKBACK_DAYS)
+        val cleared = rows.filter { it.dueCleared }.mapTo(HashSet()) { it.epochDay }
+        val cardDays = rows.filter { it.makeupConsumed }.mapTo(HashSet()) { it.epochDay }
+        val target = cardTargetOf(today, coveredDays(cleared, cardDays)) ?: return null
+        val state = makeupDao.get() ?: MakeupStateEntity()
+        if (state.cards <= 0) return null
+        val existing = loopDao.byDay(target)
+        loopDao.upsert(
+            DailyLoopEntity(
+                epochDay = target,
+                dueCleared = existing?.dueCleared == true,
+                makeupConsumed = true,
+                quizTotal = existing?.quizTotal ?: 0,
+            ),
+        )
+        makeupDao.upsert(state.copy(cards = state.cards - 1))
+        return target
     }
 
     /** 输入与 [info] 同源：都按本机时区把 `review_logs` 的时刻落到日历日上。 */

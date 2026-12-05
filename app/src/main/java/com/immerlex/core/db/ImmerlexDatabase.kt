@@ -42,8 +42,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CorpusChunkEntity::class,
         CorpusPracticeEntity::class,
         CorpusExplainEntity::class,
+        CorpusTranslationEntity::class,
+        MakeupStateEntity::class,
     ],
-    version = 21,
+    version = 23,
     exportSchema = true,
 )
 abstract class ImmerlexDatabase : RoomDatabase() {
@@ -82,6 +84,8 @@ abstract class ImmerlexDatabase : RoomDatabase() {
     abstract fun corpusChunkDao(): CorpusChunkDao
     abstract fun corpusPracticeDao(): CorpusPracticeDao
     abstract fun corpusExplainDao(): CorpusExplainDao
+    abstract fun corpusTranslationDao(): CorpusTranslationDao
+    abstract fun makeupStateDao(): MakeupStateDao
 
     companion object {
         const val NAME = "immerlex.db"

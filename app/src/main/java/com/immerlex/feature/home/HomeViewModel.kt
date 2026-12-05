@@ -3,6 +3,7 @@ package com.immerlex.feature.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.immerlex.core.corpus.CorpusRepository
+import com.immerlex.core.corpus.SentenceSelection
 import com.immerlex.core.db.ChapterDao
 import com.immerlex.core.quiz.QuizMode
 import com.immerlex.core.quiz.QuizResumeStore
@@ -27,9 +28,12 @@ data class HomeState(
     val newWords: Int = 0,
     val done: Int = 0,
     val streak: Int = 0,
-    val checkedIn: Boolean = false,
-    val makeupUsedThisWeek: Boolean = false,
-    val makeupPending: Boolean = false,
+    /** 手上还有几张补签卡。 */
+    val makeupCards: Int = 0,
+    /** 今天干满全部任务后自动补回来的那一天（epochDay）；没补回就是 null。 */
+    val makeupAutoDay: Long? = null,
+    /** 一张卡此刻能补的那一天（最近的一个空档，epochDay）；没有空档就是 null。 */
+    val makeupTarget: Long? = null,
     val hasChapter: Boolean = false,
     val chapterNumber: Int = 0,
     val heat: List<HeatDay> = emptyList(),
@@ -45,7 +49,10 @@ data class HomeState(
     val earlyCount: Int = 0,
     val trickyCount: Int = 0,
     val matchPairs: Int = 0,
+    /** 读过、切得出块、真能进组练的句子数；判断与长难句入口同一把尺（[SentenceSelection.SESSION_SIZE]）。 */
     val sentencePlayable: Int = 0,
+    /** 语料里已经有可练的句子，但读过的不够一组——卡片写「先读一篇」。 */
+    val sentenceNeedsReading: Boolean = false,
     val roomMet: Boolean = false,
     val roomName: String = "",
     val roomLine: String = "",
@@ -83,6 +90,12 @@ class HomeViewModel(
         prefs.accent = value
     }
 
+    /** 用一张补签卡把最近的那处空档补上，然后重算连续天数与手上剩几张。 */
+    fun useMakeupCard() = viewModelScope.launch {
+        dailyLoop.useCard(Instant.now())
+        load()
+    }
+
     private suspend fun load() {
         val now = Instant.now()
         val limit = prefs.dailyNewLimit
@@ -94,16 +107,16 @@ class HomeViewModel(
         val room = roommate.hook(now)
         val segments = prefs.quizSegments
         val today = quiz.todayTotal(now, limit)
-        val sentencePlayable = corpus.stats().playable
+        val corpusStats = corpus.stats()
         _state.value = HomeState(
             loading = false,
             due = info.dueCount,
             newWords = queue.newWords.size,
             done = info.reviewedToday,
             streak = info.streakDays,
-            checkedIn = info.checkedInToday,
-            makeupUsedThisWeek = info.makeupUsedThisWeek,
-            makeupPending = info.makeupPendingToday,
+            makeupCards = info.cards,
+            makeupAutoDay = info.autoFillDay,
+            makeupTarget = info.cardTarget,
             hasChapter = latest != null,
             chapterNumber = latest?.number ?: 0,
             heat = dailyLoop.heatGrid(now),
@@ -125,7 +138,10 @@ class HomeViewModel(
             trickyCount = quizCount(quiz.trickyCandidates(now).size, today, segments),
             // 连连看与「今日测验」同一批词，数的是这一段能摆几对（凑不满一对就不出现）。
             matchPairs = quiz.matchPairCount(now, limit, segments),
-            sentencePlayable = sentencePlayable,
+            sentencePlayable = corpusStats.readPlayable,
+            // 有可练句但读过的凑不满一组：卡片不能报一个点进去就被拦下的数。
+            sentenceNeedsReading = corpusStats.playable > 0 &&
+                corpusStats.readPlayable < SentenceSelection.SESSION_SIZE,
             roomMet = room.met,
             roomName = room.name,
             roomLine = room.line,

@@ -20,7 +20,8 @@
 
 - `importText(title, body)` — 别处复制来的正文，来源说不清就照原样收下，`sourceKey` 用正文哈希；
 - `importUrl(rawUrl)` — 取一个网页，只认它自己标出来的正文（见第 3 条）；
-- `importGuardian(key, query)` — 一批文章，逐篇走同一个 `store`，空的 / 没 id 的只记 `skipped`。
+- `importGuardianStories(stories)` — 一批文章，逐篇走同一个 `store`，空的 / 没 id 的只记 `skipped`；
+  这一批来自第 8 条那一次「先选一栏」的响应，**导入不再发第二次请求**（2026-12-05 改，见第 8 条）。
 
 一篇的正文 + 句子 + token + 词块在 `withTransaction` 里一起写，中途任何一步抛出都整篇不进，
 所以「导入中断不留半篇」是结构性成立的，不靠事后清理。一批（Guardian）里前面已经收下的照旧
@@ -71,7 +72,8 @@ Guardian 页面会把图片说明原样出现两遍，不去重整篇都写不�
 ### 5. Guardian 只按最小口子取，key 只在 URL 里出现一次
 
 `GuardianArticles`：`ENDPOINT = https://content.guardianapis.com/search`、`MAX_PAGE_SIZE = 10`、
-`MIN_BODY_CHARS = 400`（正文短于这个数的直接算 `skipped`），`SOURCE_NAME` 与 `LICENSE_NOTE` 随文章落库。
+`MIN_BODY_CHARS = 400`（正文短于这个数的在解析阶段就丢掉，不会变成一篇只有两句图片说明的"文章"），
+`SOURCE_NAME` 与 `LICENSE_NOTE` 随文章落库。
 key 从 `core.secret.GuardianKeyStore`（`SecretStore(context, "guardian_key")`，EncryptedSharedPreferences，
 写不进就只在内存里留一份）读出，**只做 URL 拼接并 URL-encode**，绝不进日志、绝不进任何一句给用户的话、
 绝不进备份。界面上那串是掩码 `•••…`，没填 key 时提交按钮不可点，且必须先勾一次条款确认（`acceptGuardianTerms()`）。
@@ -102,6 +104,44 @@ key 从 `core.secret.GuardianKeyStore`（`SecretStore(context, "guardian_key")`�
   401 / 403——付费墙与反爬，不靠改 UA 绕过（也不应绕过）。另一个常见来路是把 `content.guardianapis.com/search`
   填进「从网址取」：没有 `api-key` 的裸请求就是 401，它该走「从 Guardian 取」。
 
+### 8. 2026-12-05：Guardian 改成「先选一栏，再挑篇目」
+
+用户 2026-12-05 定的是**两步结合**：栏目**就这六个**（国际 / 商业 / 科技 / 科学 / 文化 / 教育），
+**一页 10 条、先不做翻页**，取回来先看见标题列表，勾选要的才入库。原来那一版是「填 key → 点导入 →
+把这一栏最新 10 篇一股脑写进库」，用户既不知道取回了什么，也没法只要其中两三篇。
+
+**栏目名是本机的枚举，Guardian 那一份 `section` 只在 core 拼地址时用。**
+`GuardianSection { WORLD("world"), BUSINESS("business"), TECHNOLOGY("technology"), SCIENCE("science"),
+CULTURE("culture"), EDUCATION("education") }`（`core.corpus.GuardianArticles.kt`），中文在
+`app/ui/CorpusMessages.kt` 的 `guardianSectionLabel()` 按档映射——六个栏目的中文不是硬编码在界面里，
+也不是从网络上读回来的。`searchUrl(key, section, …)` 多带一个 `&section=`，仍然 `page-size ≤ 10`。
+
+**取列表与入库是两个方法，中间不发第二个请求。** `CorpusImporter` 对外是三件事：
+
+- `browseGuardian(key, section)` → sealed `GuardianBrowse.Listed(stories) / Failed(failure, detail, httpStatus)`：
+  一次 GET，解析出 `GuardianStory`（含 `body`），**一篇都不写库**；空的一页是 `Listed(emptyList())` 而不是失败，
+  界面据此报「这一栏没有能取的文章」而不是「连不上」。key 为空时在发请求**之前**就 `NOT_CONFIGURED`。
+- `importGuardianStories(stories)` → `CorpusSyncOutcome`：拿的就是刚才那一页的正文，逐篇走 `store`。
+- 旧的 `importGuardian(key, query)` 删掉，不留兼容重载。
+
+`CorpusImporterTest` 里「挑中的那几篇入库」那一条把这件事锁死：browse 完 `take(listed.filter { … })` 之后
+`fetch.asked.size` 仍是 **1**——**导入这一步一次网络请求都没有**，同一条里还锁了「再 `take` 同一页就是
+`added = 0, skipped = 2`」（重复导入不加行这条在新流程下仍然成立）。
+
+**界面因此是两张屏一张对话框**（`feature/sentence/CorpusGuardian.kt`，`GuardianImportDialog` 从
+`CorpusImport.kt` 删掉，那文件只管贴正文与给网址两条路）：
+
+- `GuardianPhase.KEY`：key（`PasswordVisualTransformation`）+ 首次的条款说明 + 六枚栏目胶囊；
+  确认那颗按状态换字——正在取「正在取…」、第一次「知道了，取最新」、其余「取最新」。
+- `GuardianPhase.LISTED`：栏目胶囊留在上面（再点一是换栏、二是把那一栏重新取一遍，用户自己决定，
+  界面不自动刷新——开发者档一秒一次），下面是这一页最多 10 行可勾选的篇目（标题 + 发布日期，
+  `publishedAtSec` 为 null 就不编一个日期顶上），确认那颗写「导入 N 篇」，没勾就不给点。
+
+**取回的那一页只在内存里活一次。** `CorpusState` 里 `guardianStories` / `guardianPicked` 是对话框开着时的
+唯一来源；`importGuardianPicked()` 与 `closeGuardian()` 都会把它们清空，所以下次打开必然回到填 key 那一屏，
+正文不会在这台机器上多留一份。条款确认仍只在**真的发请求那一刻**记账（`browseGuardian` 里 `acceptGuardianTerms()`
+由界面同时调用）。
+
 ## 验收（`emulator-5554`，2026-12-03，真机未验）
 
 - **纯文本**：贴一段 9 句 → 入库；**URL**：真 Guardian 页面 327KB → 「入库 1 篇 · 21 句」；本机造的
@@ -126,7 +166,8 @@ key 从 `core.secret.GuardianKeyStore`（`SecretStore(context, "guardian_key")`�
   以后加「从 RSS 取」是加一条同样的路，不动仓库、不动判题。
 - 「N 句可练」与「今天能进组的句数」是两个数，所以 `SentencePlan` 多裂出 `NoTargetInPlayable`：
   语料里有可练的句子，但那几句里没有一个正在学的词。合并成一句空态就是假话。
-- Guardian 的 `page-size ≤ 10` / 一页取回，意味着这一路的"最新一批"最多 10 篇，不做翻页。
+- Guardian 的 `page-size ≤ 10` / 一页取回，意味着这一路的"最新一批"最多 10 篇，不做翻页；
+  第 8 条之后这一页先当列表给人挑，挑中的才进库，所以"取一栏"本身不写任何数据，看一眼不取也没代价。
 - **Room 停在 v21，一步迁移没写**；六张 `corpus_*` 表沿用阶段 2 那一份 schema。
 - 与路线文档 §3.3 的出入要如实说：Guardian 的**署名要求与长期存储条款没能核对**——
   `/terms`、`/documentation/overview`、`/about` 三个地址当时都返回 404，只有开发者密钥页能读到，

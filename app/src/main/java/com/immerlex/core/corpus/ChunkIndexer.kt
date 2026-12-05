@@ -14,7 +14,8 @@ data class SentenceIndex(
 ) {
     val playable: Boolean get() = playability is Playability.Playable && chunks.isNotEmpty()
 
-    fun toDraft(): CorpusSentenceDraft = CorpusSentenceDraft(text, tokens, chunks, hasClause)
+    fun toDraft(paragraph: Int = 0): CorpusSentenceDraft =
+        CorpusSentenceDraft(text, tokens, chunks, hasClause, paragraph)
 }
 
 /**
@@ -49,5 +50,6 @@ object ChunkIndexer {
         )
     }
 
-    fun draftOf(rawText: String, known: (String) -> Boolean): CorpusSentenceDraft = index(rawText, known).toDraft()
+    fun draftOf(rawText: String, known: (String) -> Boolean, paragraph: Int = 0): CorpusSentenceDraft =
+        index(rawText, known).toDraft(paragraph)
 }

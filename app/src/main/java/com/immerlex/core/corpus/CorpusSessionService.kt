@@ -13,12 +13,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * 一次进入长难句练习要先回答的事：有没有语料、有没有词能对上、还能不能练。
+ * 一次进入长难句练习要先回答的事：有没有语料、读过的够不够一组、有没有词能对上、还能不能练。
  * 空态分开说（路线文档 §6.4），不合并成一句；[NoMoreToday] 是文档之外补的一种——
  * 有句子、也能对上，只是今天全练过了，那和"没有合适的句子"是两回事。
  * [NoPlayableMatches] 与 [NoTargetInPlayable] 也必须是两种：前者一句可练的都没有，
  * 后者有可练的、只是里面一个正在学的词都没出现——今日页那个「N 句可练」数的是后者也算的，
  * 合成一句就会让用户以为"可练"和"能进组"是同一个数。
+ * [NotReadEnough] 排在它们前面：读过的可练句凑不满一组时，先说的是"去读"，不是"没有合适的句子"。
  */
 sealed interface SentencePlan {
     data object NoCorpus : SentencePlan
@@ -26,6 +27,9 @@ sealed interface SentencePlan {
     data object NoPlayableMatches : SentencePlan
     data object NoTargetInPlayable : SentencePlan
     data object NoMoreToday : SentencePlan
+
+    /** 练过的句子凑不满一组：[read] 是读过的可练句数，[needed] 是一组要几句。 */
+    data class NotReadEnough(val read: Int, val needed: Int) : SentencePlan
 
     data class Ready(val tasks: List<SentenceTask>) : SentencePlan
 }
@@ -118,11 +122,16 @@ class CorpusSessionService(
         }
         val dayStart = dayStartOf(now)
         val seed = dayStart
+        // 只练原文页读过的句子：没读过的句子里那些词你连上下文都没见过，拼它就成了猜词。
+        val read = playable.filter { it.readAtSec != null }
+        if (read.size < SentenceSelection.SESSION_SIZE) {
+            return@withContext SentencePlan.NotReadEnough(read.size, SentenceSelection.SESSION_SIZE)
+        }
         var hits = matchTokens(targetTerms(now, dayStart))
         if (hits.isEmpty()) hits = matchTokens(fallbackTerms())
         if (hits.isEmpty()) return@withContext SentencePlan.NoMatchingWords
 
-        val candidates = playable.mapNotNull { row ->
+        val candidates = read.mapNotNull { row ->
             val hit = hits[row.id] ?: return@mapNotNull null
             SentenceCandidate(
                 sentenceId = row.id,

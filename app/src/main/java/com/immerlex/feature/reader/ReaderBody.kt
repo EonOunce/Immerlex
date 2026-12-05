@@ -31,6 +31,7 @@ import com.immerlex.app.R
 import com.immerlex.app.ui.ImmerlexColors
 import com.immerlex.app.ui.LocalAppearance
 import com.immerlex.app.ui.LocalMasteryTones
+import com.immerlex.app.ui.LocalReadingFont
 import com.immerlex.core.reader.ReaderWord
 
 @Composable
@@ -80,6 +81,7 @@ internal fun ChapterBody(
         Text(
             text = annotated,
             style = TextStyle(
+                fontFamily = LocalReadingFont.current,
                 fontSize = fontScale.sp,
                 lineHeight = (fontScale * 2f).sp,
                 textAlign = TextAlign.Justify,

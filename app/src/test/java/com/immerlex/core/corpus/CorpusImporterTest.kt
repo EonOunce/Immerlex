@@ -35,6 +35,17 @@ class CorpusImporterTest {
         assertEquals("Officials argued that the funding shortfall left the program", store.drafts[1].title)
     }
 
+    /** 原文页要把句子拼回段落，所以入库时每一句都得带着自己那个自然段的编号。 */
+    @Test
+    fun everySentenceKeepsTheParagraphItCameFrom() {
+        val store = FakeStore()
+
+        importer(store).paste("分段的", "$P1\n\n$P2")
+
+        assertEquals(listOf(P1, P2), store.drafts[0].sentences.map { it.text })
+        assertEquals(listOf(0, 1), store.drafts[0].sentences.map { it.paragraph })
+    }
+
     @Test
     fun anEmptyPasteIsRefusedWithoutWritingAnything() {
         val store = FakeStore()
@@ -148,25 +159,58 @@ class CorpusImporterTest {
     fun guardianNeedsAKeyBeforeItAsksAnything() {
         val fetch = FakeFetch(BODY.toByteArray(), "application/json")
 
-        assertEquals(CorpusFailure.NOT_CONFIGURED, importer(FakeStore(), fetch).feed("").mustFail())
+        val outcome = importer(FakeStore(), fetch).browse("", GuardianSection.WORLD)
+
+        assertEquals(CorpusFailure.NOT_CONFIGURED, (outcome as GuardianBrowse.Failed).failure)
         assertTrue(fetch.asked.isEmpty())
     }
 
     @Test
-    fun guardianAddsEveryStoryAndCountsTheOnesAlreadyInStore() {
+    fun browsingAsksForTheChosenSectionAndWritesNothingYet() {
         val store = FakeStore()
-        val json = search(story("a/one", "$P1 $P2 $P1 $P2 $P1 $P2 $P1 $P2"), story("a/two", "$P3 $P4 $P3 $P4 $P3 $P4"))
-        val importer = importer(store, FakeFetch(json.toByteArray(), "application/json"))
+        val json = search(story("a/one", LONG_EN), story("a/two", LONG_ZH))
+        val fetch = FakeFetch(json.toByteArray(), "application/json")
 
-        val first = importer.feed("abc123").mustStore()
-        assertEquals(2, first.added)
-        assertEquals(0, first.skipped)
+        val listed = importer(store, fetch).browse("abc123", GuardianSection.CULTURE) as GuardianBrowse.Listed
+
+        assertEquals(listOf("a/one", "a/two"), listed.stories.map { it.id })
+        // 一秒一次的档位：取一栏就是一次 GET，一篇都还没写进库。
+        assertEquals(1, fetch.asked.size)
+        assertTrue(fetch.asked.single().contains("&section=culture"))
+        assertTrue(store.drafts.isEmpty())
+    }
+
+    @Test
+    fun aGuardianPageThatCannotBeReadIsAFailureButAnEmptyOneIsJustAnEmptyList() {
+        val unreadable = importer(FakeStore(), FakeFetch("not json".toByteArray(), "application/json"))
+            .browse("k", GuardianSection.WORLD) as GuardianBrowse.Failed
+        val empty = importer(FakeStore(), FakeFetch(BODY.toByteArray(), "application/json"))
+            .browse("k", GuardianSection.WORLD) as GuardianBrowse.Listed
+
+        assertEquals(CorpusFailure.RESPONSE, unreadable.failure)
+        assertTrue(empty.stories.isEmpty())
+    }
+
+    @Test
+    fun pickingFromThatPageStoresOnlyThePickedStoriesAndSendsNoSecondRequest() {
+        val store = FakeStore()
+        val json = search(story("a/one", LONG_EN), story("a/two", LONG_ZH), story("a/three", LONG_ALT))
+        val fetch = FakeFetch(json.toByteArray(), "application/json")
+        val importer = importer(store, fetch)
+        val listed = (importer.browse("abc123", GuardianSection.SCIENCE) as GuardianBrowse.Listed).stories
+
+        val outcome = importer.take(listed.filter { it.id != "a/two" }).mustStore()
+
+        assertEquals(2, outcome.added)
+        assertEquals(listOf("a/one", "a/three"), store.drafts.map { it.sourceKey })
         assertEquals("guardian", store.drafts[0].sourceType)
         assertEquals("The Guardian", store.drafts[0].source)
-        assertEquals("a/one", store.drafts[0].sourceKey)
+        assertEquals("https://www.theguardian.com/a/one", store.drafts[0].url)
         assertTrue(store.drafts[0].licenseNote.isNotBlank())
+        // 取正文的那一次 GET 已经做完了，挑完再导入不该多发一个请求。
+        assertEquals(1, fetch.asked.size)
 
-        val again = importer.feed("abc123").mustStore()
+        val again = importer.take(listed.filter { it.id != "a/two" }).mustStore()
         assertEquals(0, again.added)
         assertEquals(2, again.skipped)
         assertEquals(2, store.drafts.size)
@@ -175,9 +219,11 @@ class CorpusImporterTest {
     @Test
     fun aBrokenDatabaseStopsThatBatchButKeepsTheStoriesAlreadyStored() {
         val store = FakeStore(failFor = "a/two")
-        val json = search(story("a/one", "$P1 $P2 $P1 $P2 $P1 $P2 $P1 $P2"), story("a/two", "$P3 $P4 $P3 $P4 $P3 $P4"))
+        val json = search(story("a/one", LONG_EN), story("a/two", LONG_ZH))
+        val importer = importer(store, FakeFetch(json.toByteArray(), "application/json"))
+        val listed = (importer.browse("abc123", GuardianSection.WORLD) as GuardianBrowse.Listed).stories
 
-        val outcome = importer(store, FakeFetch(json.toByteArray(), "application/json")).feed("abc123")
+        val outcome = importer.take(listed)
 
         assertEquals(CorpusFailure.LOCAL, outcome.mustFail())
         // 前面那一篇是真的进来了（它自己的事务已经提交），第二篇一个字都没写。
@@ -227,7 +273,10 @@ class CorpusImporterTest {
 
     private fun CorpusImporter.grab(url: String) = runBlocking { importUrl(url) }
 
-    private fun CorpusImporter.feed(key: String) = runBlocking { importGuardian(key) }
+    private fun CorpusImporter.browse(key: String, section: GuardianSection) =
+        runBlocking { browseGuardian(key, section) }
+
+    private fun CorpusImporter.take(stories: List<GuardianStory>) = runBlocking { importGuardianStories(stories) }
 
     private fun CorpusSyncOutcome.mustStore(): CorpusSyncOutcome.Stored = this as CorpusSyncOutcome.Stored
 
@@ -288,6 +337,13 @@ class CorpusImporterTest {
         val PAGE = ("<!doctype html><html><body><article><h1>Long Review</h1>" +
             "<p>$P1</p><p>$P2</p><p>$P3</p><p>$P4</p></article></body></html>").toByteArray()
         val PDF = "%PDF-1.4\n1 0 obj".toByteArray()
+
+        // Guardian 只收正文够长的那几篇（400 字闸门），所以这里的串必须够长。
+        val LONG_EN = "$P1 $P2 $P1 $P2 $P1 $P2 $P1 $P2"
+        val LONG_ZH = "$P3 $P4 $P3 $P4 $P3 $P4"
+
+        /** 换个顺序就是另一篇：整篇去重认的是归一化后的正文，不是句子清单。 */
+        val LONG_ALT = "$P2 $P1 $P2 $P1 $P2 $P1 $P2 $P1"
 
         val BODY = """{"response":{"status":"ok","results":[]}}"""
     }

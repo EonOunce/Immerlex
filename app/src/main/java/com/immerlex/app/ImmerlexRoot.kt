@@ -16,11 +16,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavType
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -40,6 +42,8 @@ import com.immerlex.feature.wordbank.WordBankRepository
 import com.immerlex.feature.wordbank.WordBankScreen
 import com.immerlex.feature.reader.ReaderScreen
 import com.immerlex.feature.reader.ReaderViewModel
+import com.immerlex.feature.sentence.ArticleScreen
+import com.immerlex.feature.sentence.ArticleViewModel
 import com.immerlex.feature.sentence.CorpusScreen
 import com.immerlex.feature.sentence.CorpusViewModel
 import com.immerlex.feature.sentence.SentenceScreen
@@ -66,9 +70,12 @@ private const val ROUTE_KEYBOARD = "keyboard"
 private const val ROUTE_QUIZ = "quiz/{mode}"
 private const val ROUTE_MATCH = "match"
 private const val ROUTE_CORPUS = "corpus"
+private const val ROUTE_ARTICLE = "article/{articleId}"
 private const val ROUTE_SENTENCE = "sentence"
 
 private fun quizRoute(mode: QuizMode): String = "quiz/${mode.name}"
+
+private fun articleRoute(articleId: Long): String = "article/$articleId"
 
 @Composable
 fun ImmerlexRoot() {
@@ -125,6 +132,7 @@ fun ImmerlexRoot() {
                 notifier = container.generationNotifier,
                 boundary = container.dayBoundary,
                 lookup = container.wordLookup,
+                corpus = container.corpusRepository,
             )
         }
         initializer {
@@ -184,6 +192,12 @@ fun ImmerlexRoot() {
                 session = container.corpusSessionService,
                 explain = container.corpusExplainService,
                 lookup = container.wordLookup,
+            )
+        }
+        initializer {
+            ArticleViewModel(
+                repo = container.corpusRepository,
+                translate = container.corpusTranslateService,
             )
         }
     }
@@ -260,9 +274,19 @@ fun ImmerlexRoot() {
                 }
                 composable(Destinations.READER.route) {
                     val vm: ReaderViewModel = viewModel(factory = appViewModelFactory)
-                    ReaderScreen(vm, keyMap, onOpenSettings = {
-                        navController.navigate(Destinations.SETTINGS.route) { launchSingleTop = true }
-                    })
+                    ReaderScreen(
+                        vm,
+                        keyMap,
+                        onOpenSettings = {
+                            navController.navigate(Destinations.SETTINGS.route) { launchSingleTop = true }
+                        },
+                        onOpenArticle = { id ->
+                            navController.navigate(articleRoute(id)) { launchSingleTop = true }
+                        },
+                        onOpenCorpus = {
+                            navController.navigate(ROUTE_CORPUS) { launchSingleTop = true }
+                        },
+                    )
                 }
                 composable(Destinations.STATS.route) {
                     val vm: StatsViewModel = viewModel(factory = appViewModelFactory)
@@ -317,7 +341,22 @@ fun ImmerlexRoot() {
                 }
                 composable(ROUTE_CORPUS) {
                     val vm: CorpusViewModel = viewModel(factory = appViewModelFactory)
-                    CorpusScreen(vm, onBack = { navController.popBackStack() })
+                    CorpusScreen(
+                        vm,
+                        onBack = { navController.popBackStack() },
+                        onOpenArticle = { id ->
+                            navController.navigate(articleRoute(id)) { launchSingleTop = true }
+                        },
+                    )
+                }
+                composable(
+                    ROUTE_ARTICLE,
+                    arguments = listOf(navArgument("articleId") { type = NavType.LongType }),
+                ) { entry ->
+                    val articleId = entry.arguments?.getLong("articleId") ?: 0L
+                    val vm: ArticleViewModel = viewModel(factory = appViewModelFactory)
+                    LaunchedEffect(articleId) { vm.open(articleId) }
+                    ArticleScreen(vm, onBack = { navController.popBackStack() })
                 }
                 composable(ROUTE_SENTENCE) {
                     val vm: SentenceViewModel = viewModel(factory = appViewModelFactory)

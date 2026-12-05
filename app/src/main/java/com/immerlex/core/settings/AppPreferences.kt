@@ -33,6 +33,26 @@ enum class Accent(val key: String, val argb: Int, val onArgb: Int, val container
     }
 }
 
+/**
+ * 读正文那一片用哪一种字。core 只存档位，换成 `FontFamily` 留在 `app/ui/Theme.kt`。
+ *
+ * 试卷这一档走系统的 `serif`：安卓的 `fonts.xml` 里 `serif` 有 `times` 别名，
+ * 中文侧 `zh-Hans` 那段带 `fallbackFor="serif"` 的 NotoSerifCJK，所以英文像 Times、中文有宋体感，
+ * 不必往 APK 里塞字体。代价是 `fallbackFor` 从 Android 10 才有——8/9 上中文仍是黑体。
+ */
+enum class ReadingFont(val key: String) {
+    SANS("sans"),
+    SERIF("serif"),
+    ;
+
+    companion object {
+        val DEFAULT = SANS
+
+        /** 认不出来一律退回默认，与 [Accent] 同一套。 */
+        fun saneOr(stored: String?): ReadingFont = entries.firstOrNull { it.key == stored } ?: DEFAULT
+    }
+}
+
 /** Presentation settings that must take effect immediately, without a restart or a save button. */
 data class Appearance(
     val fontScale: Float = DEFAULT_FONT_SCALE,
@@ -41,6 +61,8 @@ data class Appearance(
     val autoSpeak: Boolean = false,
     /** 全 app 主色，两档暖色，改了立即生效。 */
     val accent: Accent = Accent.DEFAULT,
+    /** 阅读正文、测验题面、长难句的词句按这一档换字，改了立即生效。 */
+    val readingFont: ReadingFont = ReadingFont.DEFAULT,
 )
 
 /** Non-secret app preferences. The API key lives in [com.immerlex.core.ai.ApiKeyStore]. */
@@ -58,7 +80,7 @@ class AppPreferences(context: Context) {
     // SharedPreferences keeps listeners weakly, so the listener must be a field or it is collected.
     private val changeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
-            KEY_FONT_SCALE, KEY_DARK, KEY_AUTO_SPEAK, KEY_ACCENT -> _appearance.value = readAppearance()
+            KEY_FONT_SCALE, KEY_DARK, KEY_AUTO_SPEAK, KEY_ACCENT, KEY_READING_FONT -> _appearance.value = readAppearance()
             KEY_KEY_BINDINGS -> _keyBindings.value = readKeyBindings()
         }
     }
@@ -72,6 +94,7 @@ class AppPreferences(context: Context) {
         darkMode = prefs.getBoolean(KEY_DARK, false),
         autoSpeak = prefs.getBoolean(KEY_AUTO_SPEAK, false),
         accent = Accent.saneOr(prefs.getString(KEY_ACCENT, null)),
+        readingFont = ReadingFont.saneOr(prefs.getString(KEY_READING_FONT, null)),
     )
 
     private fun readKeyBindings() = KeyMap.decode(prefs.getString(KEY_KEY_BINDINGS, "").orEmpty())
@@ -128,6 +151,11 @@ class AppPreferences(context: Context) {
     var accent: Accent
         get() = Accent.saneOr(prefs.getString(KEY_ACCENT, null))
         set(value) = prefs.edit().putString(KEY_ACCENT, value.key).apply()
+
+    /** 正文那一片的字，两档，改了立即生效（同走 appearance StateFlow）。 */
+    var readingFont: ReadingFont
+        get() = ReadingFont.saneOr(prefs.getString(KEY_READING_FONT, null))
+        set(value) = prefs.edit().putString(KEY_READING_FONT, value.key).apply()
 
     /** 每日到期提醒的开关。关了就不排任务，打开时排到当天的设定时刻。 */
     var reminderEnabled: Boolean
@@ -200,6 +228,7 @@ class AppPreferences(context: Context) {
         private const val KEY_DARK = "dark_mode"
         private const val KEY_AUTO_SPEAK = "auto_speak"
         private const val KEY_ACCENT = "accent"
+        private const val KEY_READING_FONT = "reading_font"
         private const val KEY_REMINDER_ON = "reminder_enabled"
         private const val KEY_REMINDER_MINUTE = "reminder_minute"
         private const val KEY_REMINDED_DAY = "last_reminded_day"

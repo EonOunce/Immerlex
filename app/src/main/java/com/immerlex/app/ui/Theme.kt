@@ -12,11 +12,14 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.core.view.WindowCompat
 import com.immerlex.core.db.WordEntity
 import com.immerlex.core.schedule.ReaderTone
 import com.immerlex.core.settings.Accent
 import com.immerlex.core.settings.Appearance
+import com.immerlex.core.settings.ReadingFont
 import com.immerlex.core.word.Mastery
 import com.immerlex.core.word.mastery
 
@@ -77,6 +80,17 @@ private val DarkTones = MasteryTones(
 
 val LocalMasteryTones = staticCompositionLocalOf { LightTones }
 val LocalAppearance = compositionLocalOf { Appearance() }
+
+/**
+ * 正文那一片的字。`Text` 一旦传了 `style = MaterialTheme.typography.x`，`LocalTextStyle` 就被整份换掉，
+ * 所以这一档只能靠调用处显式写 `fontFamily = LocalReadingFont.current`，没法靠 provider 覆盖。
+ */
+val LocalReadingFont = compositionLocalOf<FontFamily> { FontFamily.Default }
+
+private fun readingFontFamily(font: ReadingFont): FontFamily = when (font) {
+    ReadingFont.SANS -> FontFamily.Default
+    ReadingFont.SERIF -> FontFamily.Serif
+}
 
 private fun lightScheme(accent: Accent) = lightColorScheme(
     primary = argbColor(accent.argb),
@@ -142,6 +156,7 @@ private fun darkScheme(accent: Accent) = darkColorScheme(
 fun ImmerlexTheme(appearance: Appearance, content: @Composable () -> Unit) {
     val dark = appearance.darkMode
     val accent = appearance.accent
+    val readingFont = readingFontFamily(appearance.readingFont)
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -156,6 +171,7 @@ fun ImmerlexTheme(appearance: Appearance, content: @Composable () -> Unit) {
         LocalMasteryTones provides if (dark) DarkTones else LightTones,
         LocalAppearance provides appearance,
         LocalAccent provides argbColor(accent.argb),
+        LocalReadingFont provides readingFont,
     ) {
         MaterialTheme(
             colorScheme = if (dark) darkScheme(accent) else lightScheme(accent),
@@ -163,6 +179,13 @@ fun ImmerlexTheme(appearance: Appearance, content: @Composable () -> Unit) {
         )
     }
 }
+
+/**
+ * 正文性的文字（章节正文、题干与选项、句子里的词块）跟着「试卷字体」这一档走。
+ * 按钮、底栏、标签这类界面外壳不调它——它们换成宋体会让整个 app 显得旧。
+ */
+@Composable
+fun readingStyle(base: TextStyle): TextStyle = base.copy(fontFamily = LocalReadingFont.current)
 
 /**
  * 词库列表只给掌握度那一档字色。底色那一半只有正文渲染要用，所以这里不返回一对——

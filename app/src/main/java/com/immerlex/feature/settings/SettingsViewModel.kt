@@ -27,6 +27,7 @@ import com.immerlex.core.notify.GenerationNotifier
 import com.immerlex.core.notify.ReminderControl
 import com.immerlex.core.settings.Accent
 import com.immerlex.core.settings.AppPreferences
+import com.immerlex.core.settings.ReadingFont
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -81,6 +82,12 @@ class SettingsViewModel(
     fun onQuizSegments(value: Int) {
         prefs.quizSegments = value
         _state.value = _state.value.copy(quizSegments = prefs.quizSegments)
+    }
+
+    /** 正文字体也改了即生效：theme 走 appearance StateFlow，三处正文当场跟着换字。 */
+    fun onReadingFont(value: ReadingFont) {
+        prefs.readingFont = value
+        _state.value = _state.value.copy(font = prefs.readingFont)
     }
 
     /** 提醒也是改了即生效：它只是一次性 WorkManager 任务的重排，不需要"保存"。 */
@@ -309,6 +316,7 @@ class SettingsViewModel(
             darkMode = prefs.darkMode,
             autoSpeak = prefs.autoSpeak,
             accent = prefs.accent,
+            font = prefs.readingFont,
             quizSegments = prefs.quizSegments,
             reminderEnabled = reminder.enabled,
             reminderMinute = reminder.minuteOfDay,

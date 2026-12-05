@@ -21,6 +21,9 @@ data class AssemblyBoard(
     fun shouldSubmit(picked: List<Int>): Boolean = correctCount > 0 && picked.size >= correctCount
 
     fun cardOf(id: Int): AssemblyCard? = cards.firstOrNull { it.id == id }
+
+    /** 正确块按原文顺序的文字——`AssemblySentence` 要靠它把块与块之间的标点找回原文里的那一段。 */
+    fun correctTexts(): List<String> = cards.filter { it.correct }.sortedBy { it.id }.map { it.text }
 }
 
 /**

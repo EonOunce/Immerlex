@@ -1,8 +1,5 @@
 package com.immerlex.feature.sentence
 
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,7 +25,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
@@ -41,7 +37,9 @@ import com.immerlex.app.R
 import com.immerlex.app.ui.ImmerlexColors
 import com.immerlex.app.ui.SpeechProblem
 import com.immerlex.app.ui.capsule
+import com.immerlex.app.ui.detectTapOnly
 import com.immerlex.app.ui.rememberWordSpeaker
+import com.immerlex.app.ui.readingStyle
 import com.immerlex.core.corpus.PracticeMode
 
 /**
@@ -109,24 +107,27 @@ private fun Verdict(state: SentenceState, assembly: Boolean) {
     Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = color)
 }
 
-/** 你拼的那句：放错位置的块标红，其余照常；原文在下面同一套排版里对照。 */
+/** 你拼的那句：放错位置的块标红，其余照常；块与块之间照原文补回标点，所以它读起来是一句话。 */
 @Composable
 private fun AssemblyCompare(state: SentenceState, onLookupAt: (Int) -> Unit) {
     val task = state.task ?: return
+    val assembled = state.assembled
     val wrongColor = MaterialTheme.colorScheme.error
     val normalColor = MaterialTheme.colorScheme.onSurface
     val typed = buildAnnotatedString {
-        state.picks.forEachIndexed { position, id ->
-            val text = task.board.cardOf(id)?.text ?: return@forEachIndexed
-            if (position > 0) append(" ")
+        var cursor = 0
+        assembled.pieces.forEachIndexed { position, piece ->
+            if (piece.start > cursor) append(assembled.text.substring(cursor, piece.start))
             withStyle(SpanStyle(color = if (state.pickWrong.getOrNull(position) == true) wrongColor else normalColor)) {
-                append(text)
+                append(assembled.text.substring(piece.start, piece.end))
             }
+            cursor = piece.end
         }
+        if (cursor < assembled.text.length) append(assembled.text.substring(cursor))
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(stringResource(R.string.sentence_yours), style = MaterialTheme.typography.labelMedium, color = ImmerlexColors.Meta)
-        Text(typed, style = MaterialTheme.typography.bodyLarge)
+        Text(typed, style = readingStyle(MaterialTheme.typography.bodyLarge))
         Spacer(Modifier.height(6.dp))
         Text(stringResource(R.string.sentence_original), style = MaterialTheme.typography.labelMedium, color = ImmerlexColors.Meta)
         OriginalBlock(task.selection.text, onLookupAt)
@@ -140,7 +141,7 @@ private fun SelfWriteCompare(state: SentenceState, onLookupAt: (Int) -> Unit) {
         Text(stringResource(R.string.sentence_you_wrote), style = MaterialTheme.typography.labelMedium, color = ImmerlexColors.Meta)
         Text(
             state.typed.ifBlank { stringResource(R.string.sentence_you_wrote_blank) },
-            style = MaterialTheme.typography.bodyLarge,
+            style = readingStyle(MaterialTheme.typography.bodyLarge),
             color = if (state.typed.isBlank()) ImmerlexColors.Meta else MaterialTheme.colorScheme.onSurface,
         )
         state.diff?.let { diff ->
@@ -177,7 +178,7 @@ private fun OriginalBlock(text: String, onLookupAt: (Int) -> Unit) {
                         }
                     },
                 onTextLayout = { layout = it },
-                style = MaterialTheme.typography.bodyLarge,
+                style = readingStyle(MaterialTheme.typography.bodyLarge),
             )
         }
         Box(modifier = Modifier.size(width = SPEAK_SLOT_WIDTH, height = SPEAK_SLOT_HEIGHT)) {
@@ -229,16 +230,3 @@ private fun ExplainRow(explain: ExplainState, onAskWhy: () -> Unit) {
 
 private val SPEAK_SLOT_WIDTH = 64.dp
 private val SPEAK_SLOT_HEIGHT = 40.dp
-
-/**
- * 只认一次轻点。长按交给文字选中（选择器吃掉后续事件，这里就取消），
- * 所以压住复制时不会顺手触发查词。与测验题干同一套写法。
- */
-private suspend fun PointerInputScope.detectTapOnly(onTap: (androidx.compose.ui.geometry.Offset) -> Unit) {
-    awaitEachGesture {
-        awaitFirstDown(requireUnconsumed = false)
-        val up = waitForUpOrCancellation() ?: return@awaitEachGesture
-        up.consume()
-        onTap(up.position)
-    }
-}
