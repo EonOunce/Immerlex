@@ -120,6 +120,18 @@ class CorpusImporterTest {
     }
 
     @Test
+    fun anHttpRefusalRemembersTheStatusCodeSoTheMessageCanNameIt() {
+        val fetch = FakeFetch(
+            failure = CorpusFetchException(CorpusFailure.HTTP, "GET x -> HTTP 403", httpStatus = 403),
+        )
+
+        val failed = importer(FakeStore(), fetch).grab(SOME) as CorpusSyncOutcome.Failed
+
+        assertEquals(CorpusFailure.HTTP, failed.failure)
+        assertEquals(403, failed.httpStatus)
+    }
+
+    @Test
     fun cancellingWhileWaitingForAPageIsNotReportedAsAFailedImport() {
         val importer = importer(FakeStore(), FakeFetch(failure = CancellationException()))
 
@@ -256,7 +268,9 @@ class CorpusImporterTest {
     }
 
     private fun search(vararg stories: String): String =
-        """{"status":"ok","data":{"results":[${stories.joinToString(",")}]}}"""
+        "{\"response\":{\"status\":\"ok\",\"userTier\":\"developer\",\"total\":${stories.size}," +
+            "\"pageSize\":10,\"currentPage\":1,\"pages\":1,\"orderBy\":\"newest\"," +
+            "\"results\":[${stories.joinToString(",")}]}}"
 
     private fun story(id: String, body: String): String =
         "{\"id\":\"$id\",\"webTitle\":\"$id\",\"webUrl\":\"https://www.theguardian.com/$id\"," +
@@ -275,6 +289,6 @@ class CorpusImporterTest {
             "<p>$P1</p><p>$P2</p><p>$P3</p><p>$P4</p></article></body></html>").toByteArray()
         val PDF = "%PDF-1.4\n1 0 obj".toByteArray()
 
-        val BODY = """{"status":"ok","data":{"results":[]}}"""
+        val BODY = """{"response":{"status":"ok","results":[]}}"""
     }
 }

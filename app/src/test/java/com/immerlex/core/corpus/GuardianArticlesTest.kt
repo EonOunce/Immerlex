@@ -46,11 +46,16 @@ class GuardianArticlesTest {
         assertEquals(GuardianParse.Unreadable, GuardianArticles.parse("""{"status":"ok"}"""))
         assertEquals(
             GuardianParse.Unreadable,
-            GuardianArticles.parse("""{"status":"error","data":{"httpCode":"401"}}"""),
+            GuardianArticles.parse("""{"response":{"status":"error","message":"Invalid authentication credentials"}}"""),
         )
         assertEquals(
             GuardianParse.Unreadable,
-            GuardianArticles.parse("""{"status":"ok","data":{"pageFields":{}}}"""),
+            GuardianArticles.parse("""{"response":{"status":"ok"}}"""),
+        )
+        // 旧版照着 `data` 写，真实信封是 `response`——顶层 data 不再被当成结果。
+        assertEquals(
+            GuardianParse.Unreadable,
+            GuardianArticles.parse("""{"status":"ok","data":{"results":[]}}"""),
         )
     }
 
@@ -96,14 +101,16 @@ class GuardianArticlesTest {
     @Test
     fun aStoryWithoutAnIdIsNotImportedUnderAGuess() {
         val parsed = GuardianArticles.parse(
-            """{"status":"ok","data":{"results":[{"webTitle":"无 id","fields":{"bodyText":"$LONG"}}]}}""",
+            """{"response":{"status":"ok","results":[{"webTitle":"无 id","fields":{"bodyText":"$LONG"}}]}}""",
         )
 
         assertEquals(GuardianParse.Empty, parsed)
     }
 
     private fun search(vararg stories: String): String =
-        """{"status":"ok","data":{"results":[${stories.joinToString(",")}]}}"""
+        "{\"response\":{\"status\":\"ok\",\"userTier\":\"developer\",\"total\":${stories.size}," +
+            "\"pageSize\":10,\"currentPage\":1,\"pages\":1,\"orderBy\":\"newest\"," +
+            "\"results\":[${stories.joinToString(",")}]}}"
 
     private fun story(id: String, body: String, date: String? = "2026-11-30T08:15:00Z"): String =
         "{\"id\":\"$id\",\"webTitle\":\"文章 $id\",\"webUrl\":\"https://www.theguardian.com/$id\"," +

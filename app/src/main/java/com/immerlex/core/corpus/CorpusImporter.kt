@@ -32,7 +32,12 @@ sealed interface CorpusSyncOutcome {
         val replaced: Int = 0,
     ) : CorpusSyncOutcome
 
-    data class Failed(val failure: CorpusFailure, val detail: String = "") : CorpusSyncOutcome
+    data class Failed(
+        val failure: CorpusFailure,
+        val detail: String = "",
+        /** 只有对方真回了一个非 2xx 才有值；界面那句据此把 401 / 403 / 404 分开。 */
+        val httpStatus: Int? = null,
+    ) : CorpusSyncOutcome
 }
 
 /** 取回来的字节与它自称的类型。类型只用来判「是不是网页」，不用来解码。 */
@@ -48,6 +53,7 @@ fun interface CorpusFetch {
 class CorpusFetchException(
     val failure: CorpusFailure,
     override val message: String = "",
+    val httpStatus: Int? = null,
 ) : RuntimeException(message)
 
 /**
@@ -247,7 +253,7 @@ class CorpusImporter(
     private suspend fun guard(block: suspend () -> CorpusSyncOutcome): CorpusSyncOutcome = try {
         withContext(Dispatchers.IO) { block() }
     } catch (e: CorpusFetchException) {
-        CorpusSyncOutcome.Failed(e.failure, e.message)
+        CorpusSyncOutcome.Failed(e.failure, e.message, e.httpStatus)
     } catch (e: CancellationException) {
         // 页面没了不是「本机写坏了」，取消要照常往上传。
         throw e

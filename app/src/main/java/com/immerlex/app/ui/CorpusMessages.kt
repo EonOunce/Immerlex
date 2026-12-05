@@ -5,7 +5,11 @@ import com.immerlex.core.corpus.CorpusFailure
 import com.immerlex.core.corpus.CorpusSyncOutcome
 
 fun CorpusSyncOutcome.toUiMessage(): UiMessage = when (this) {
-    is CorpusSyncOutcome.Failed -> UiMessage(corpusFailureLabel(failure))
+    is CorpusSyncOutcome.Failed -> if (failure == CorpusFailure.HTTP && httpStatus != null) {
+        UiMessage(R.string.corpus_fail_http_code, listOf(httpStatus))
+    } else {
+        UiMessage(corpusFailureLabel(failure))
+    }
 
     is CorpusSyncOutcome.Stored -> when {
         added > 0 && skipped > 0 ->

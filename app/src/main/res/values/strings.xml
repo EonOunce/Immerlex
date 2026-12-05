@@ -483,6 +483,7 @@
     <string name="corpus_fail_timeout">等得太久，稍后再试</string>
     <string name="corpus_fail_tls">那个地址的连接不可信</string>
     <string name="corpus_fail_http">那边没有给出这一页</string>
+    <string name="corpus_fail_http_code">那边没有给出这一页（HTTP %1$d）</string>
     <string name="corpus_fail_empty_body">这一页里认不出正文，改用贴一段</string>
     <string name="corpus_fail_unsupported">这一页不是网页，读不出正文</string>
     <string name="corpus_fail_response">那边回的内容读不懂</string>

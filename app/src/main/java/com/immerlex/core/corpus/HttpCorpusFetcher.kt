@@ -24,7 +24,11 @@ class HttpCorpusFetcher(
             .getOrElse { throw CorpusFetchException(classify(it), "${it.javaClass.simpleName}: ${it.message.orEmpty()}") }
         response.use {
             when {
-                !it.isSuccessful -> throw CorpusFetchException(CorpusFailure.HTTP, "GET $url -> HTTP ${it.code}")
+                !it.isSuccessful -> throw CorpusFetchException(
+                    CorpusFailure.HTTP,
+                    "GET $url -> HTTP ${it.code}",
+                    httpStatus = it.code,
+                )
                 else -> CorpusResponse(
                     bytes = it.body?.bytes()
                         ?: throw CorpusFetchException(CorpusFailure.HTTP, "$url has no body"),

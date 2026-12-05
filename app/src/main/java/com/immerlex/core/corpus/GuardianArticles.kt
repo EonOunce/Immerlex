@@ -29,7 +29,7 @@ sealed interface GuardianParse {
  * Guardian Open Platform 的读法。开发者档的 key 只许非商业使用、每秒 1 次、每天 500 次，
  * 所以一次只取一页、`page-size` 封顶 10，不翻页不轮询。
  *
- * 密钥只拼进请求地址，绝不进返回值、绝不进日志；解析只认 `data.results`，
+ * 密钥只拼进请求地址，绝不进返回值、绝不进日志；解析只认 `response.results`，
  * 读不懂就报 `Unreadable`——不去猜一个半套的结果入库。
  */
 object GuardianArticles {
@@ -57,11 +57,10 @@ object GuardianArticles {
     fun parse(text: String): GuardianParse {
         val root = runCatching { json.parseToJsonElement(text) }.getOrNull() as? JsonObject
             ?: return GuardianParse.Unreadable
-        if (root["status"] is JsonPrimitive && textOf(root, "status") == "error") {
-            return GuardianParse.Unreadable
-        }
-        val data = root["data"] as? JsonObject ?: return GuardianParse.Unreadable
-        val results = data["results"] as? JsonArray ?: return GuardianParse.Unreadable
+        // Guardian 把一切裹在顶层 response 里（status 与 results 同级），不是 data。
+        val envelope = root["response"] as? JsonObject ?: return GuardianParse.Unreadable
+        if (textOf(envelope, "status") == "error") return GuardianParse.Unreadable
+        val results = envelope["results"] as? JsonArray ?: return GuardianParse.Unreadable
         val stories = results.mapNotNull { read(it as? JsonObject) }.filter { it.body.length >= MIN_BODY_CHARS }
         return if (stories.isEmpty()) GuardianParse.Empty else GuardianParse.Stories(stories)
     }
