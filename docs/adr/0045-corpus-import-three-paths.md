@@ -82,6 +82,26 @@ key 从 `core.secret.GuardianKeyStore`（`SecretStore(context, "guardian_key")`�
 在挂起前把整份旧状态（含 `busy = true`）快照、挂起后原样写回，那一次 `busy = false` 就被吞掉了——
 三条路全部按钮锁死。改成先读进局部变量、再 `_state.update { it.copy(...) }`，并在刷新前解锁。
 
+### 7. 2026-12-05 修正：Guardian 的外壳是 `response`，不是 `data`
+
+用户第一次拿真 key 试，界面回「那边回的内容读不懂」（`CorpusFailure.RESPONSE`），而「从网址取」回
+「那边没有给出这一页」（`CorpusFailure.HTTP`）。两条都查清了：
+
+- **读不懂是解析器的错，不是 key 的错。** Guardian Content API 把一切裹在顶层 `response` 里——
+  `{"response": {"status": "ok", "results": [...]}}`，`status` 与 `results` 同级。`GuardianArticles.parse`
+  原来去读 `root["data"]["results"]`，于是 HTTP 200、key 完全正确的响应也永远落在 `Unreadable`。
+  依据是 Guardian 自己的文档：`content.guardianapis.com/docs` 里 `content_search.md` 的示例响应就是这个形状
+  （那份 markdown 随页面加载，抓下来 17KB 可读；页面本身是 JS 外壳）。v4.9.0 发出去时 `GuardianArticlesTest`
+  的 fixture 也把结果摆在 `data` 下，所以单测一直是绿的——这是"测试和实现一起错"的典型。现在 fixture
+  改成真实外壳，并新增一条断言：旧的错形状 `{"status":"ok","data":{"results":[]}}` 必须仍是 `Unreadable`。
+  ADR 里原先记的「没发过真请求」是准确的，正因为没发过真请求，这个错才活到了用户手里。
+- **「从网址取」回那句 HTTP，是对方真回了一个非 2xx**，不是解析失败。为了让 401 / 403 / 404 分得开，
+  `CorpusSyncOutcome.Failed` 与 `CorpusFetchException` 多带一个可空的 `httpStatus`，非 2xx 时由
+  `HttpCorpusFetcher` 填上，界面那句从「那边没有给出这一页」变成「那边没有给出这一页（HTTP 403）」。
+  实测：Guardian / BBC 给 OkHttp 的 UA 回 200；NYT / Economist / WSJ / FT 即便伪装 Chrome UA 也是
+  401 / 403——付费墙与反爬，不靠改 UA 绕过（也不应绕过）。另一个常见来路是把 `content.guardianapis.com/search`
+  填进「从网址取」：没有 `api-key` 的裸请求就是 401，它该走「从 Guardian 取」。
+
 ## 验收（`emulator-5554`，2026-12-03，真机未验）
 
 - **纯文本**：贴一段 9 句 → 入库；**URL**：真 Guardian 页面 327KB → 「入库 1 篇 · 21 句」；本机造的
@@ -94,6 +114,10 @@ key 从 `core.secret.GuardianKeyStore`（`SecretStore(context, "guardian_key")`�
   「你拼的 / 原文」，`corpus_practice` 那一行 `visits=1 solves=0` 且 `lastAtSec` 往前走了一步；
   「问为什么」离线点两次都是「没问到，再点一次」，不卡不编；结果页「拼对 0 / 1 · 其中 1 句第一次练」；
 - **Guardian 实取**：只验到界面（条款展示、key 掩码、没 key 不给提交）——本机没有 Guardian key，没发过真请求；
+  **2026-12-05 补**：外壳修正后 `GuardianArticlesTest` 的 fixture 与真实响应逐字同形（含 `response` /
+  `status` / `results` 与 `userTier` 等字段），`CorpusImporterTest` 新增「HTTP 拒绝记住状态码」一条，
+  **613 项 JVM 单测 0 失败**、lint 仍两条既有 `VectorPath` 告警；**用户真 key 的端到端仍未验**，
+  因为那串只该由用户自己敲进应用、不得经过任何日志或会话。
 - 验收后已还原网络（`airplane_mode_on=0`、数据/Wi-Fi 重新启用，设备 `ping 10.0.2.2` 通）。
 
 ## 后果
