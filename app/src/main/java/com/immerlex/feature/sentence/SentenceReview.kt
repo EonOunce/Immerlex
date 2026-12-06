@@ -40,11 +40,10 @@ import com.immerlex.app.ui.capsule
 import com.immerlex.app.ui.detectTapOnly
 import com.immerlex.app.ui.rememberWordSpeaker
 import com.immerlex.app.ui.readingStyle
-import com.immerlex.core.corpus.PracticeMode
 
 /**
- * 答完那一屏（路线文档 §7.3–§7.5）：你拼的 / 你写的与原文并排，原文可长按复制、可点词查。
- * 拼错了才给「问为什么」——放弃（不确定）与自写都不问，因为错在哪儿无从谈起。
+ * 答完那一屏：你拼的与原文并排，原文可长按复制、可点词查。
+ * 拼错了才给「问为什么」——放弃（不确定）不问，因为错在哪儿无从谈起。
  * 翻页走下面那颗按钮，不再靠点答题区：答后的原文要留给查词手势。
  */
 @Composable
@@ -54,8 +53,6 @@ internal fun SentenceAnswered(
     onLookupAt: (Int) -> Unit,
     onAskWhy: () -> Unit,
 ) {
-    val task = state.task ?: return
-    val assembly = task.selection.mode == PracticeMode.ASSEMBLY
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -64,19 +61,13 @@ internal fun SentenceAnswered(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SentenceBadge(
-                stringResource(if (assembly) R.string.sentence_assembly_badge else R.string.sentence_self_badge),
-            )
+            SentenceBadge(stringResource(R.string.sentence_assembly_badge))
             SentenceProgress(state)
         }
-        Verdict(state, assembly)
-        if (assembly) {
-            AssemblyCompare(state, onLookupAt)
-        } else {
-            SelfWriteCompare(state, onLookupAt)
-        }
+        Verdict(state)
+        AssemblyCompare(state, onLookupAt)
         TrendLine(state)
-        if (assembly && state.correct == false && !state.doubted) {
+        if (state.correct == false && !state.doubted) {
             ExplainRow(state.explain, onAskWhy)
         }
         Spacer(Modifier.height(4.dp))
@@ -91,15 +82,13 @@ internal fun SentenceAnswered(
 }
 
 @Composable
-private fun Verdict(state: SentenceState, assembly: Boolean) {
+private fun Verdict(state: SentenceState) {
     val text = when {
-        !assembly -> stringResource(R.string.sentence_self_verdict)
         state.correct == true -> stringResource(R.string.sentence_correct)
         state.correct == false && !state.doubted -> stringResource(R.string.sentence_wrong)
         else -> stringResource(R.string.sentence_doubt_result)
     }
     val color = when {
-        !assembly -> ImmerlexColors.Body
         state.correct == true -> MaterialTheme.colorScheme.primary
         state.correct == false && !state.doubted -> MaterialTheme.colorScheme.error
         else -> ImmerlexColors.Body
@@ -128,29 +117,6 @@ private fun AssemblyCompare(state: SentenceState, onLookupAt: (Int) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(stringResource(R.string.sentence_yours), style = MaterialTheme.typography.labelMedium, color = ImmerlexColors.Meta)
         Text(typed, style = readingStyle(MaterialTheme.typography.bodyLarge))
-        Spacer(Modifier.height(6.dp))
-        Text(stringResource(R.string.sentence_original), style = MaterialTheme.typography.labelMedium, color = ImmerlexColors.Meta)
-        OriginalBlock(task.selection.text, onLookupAt)
-    }
-}
-
-@Composable
-private fun SelfWriteCompare(state: SentenceState, onLookupAt: (Int) -> Unit) {
-    val task = state.task ?: return
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(R.string.sentence_you_wrote), style = MaterialTheme.typography.labelMedium, color = ImmerlexColors.Meta)
-        Text(
-            state.typed.ifBlank { stringResource(R.string.sentence_you_wrote_blank) },
-            style = readingStyle(MaterialTheme.typography.bodyLarge),
-            color = if (state.typed.isBlank()) ImmerlexColors.Meta else MaterialTheme.colorScheme.onSurface,
-        )
-        state.diff?.let { diff ->
-            Text(
-                stringResource(R.string.sentence_words_matched, diff.matchedCount, diff.total),
-                style = MaterialTheme.typography.bodySmall,
-                color = ImmerlexColors.Meta,
-            )
-        }
         Spacer(Modifier.height(6.dp))
         Text(stringResource(R.string.sentence_original), style = MaterialTheme.typography.labelMedium, color = ImmerlexColors.Meta)
         OriginalBlock(task.selection.text, onLookupAt)

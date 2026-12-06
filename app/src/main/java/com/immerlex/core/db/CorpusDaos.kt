@@ -71,18 +71,28 @@ interface CorpusSentenceDao {
     )
     suspend fun playableCount(): Int
 
-    /** 既切得出块、又在原文页读过的句子数——长难句入口与练习选句同一把尺。 */
+    /** 既切得出块、又真的读过（点词 / 长按译文）的句子数——长难句入口与练习选句同一把尺。 */
     @Query(
         "SELECT COUNT(*) FROM `corpus_sentence` s " +
-            "WHERE s.`readAtSec` IS NOT NULL " +
+            "WHERE s.`engagedAtSec` IS NOT NULL " +
             "AND EXISTS (SELECT 1 FROM `corpus_chunk` c WHERE c.`sentenceId` = s.`id`)",
     )
     suspend fun readPlayableCount(): Int
 
+    /** 今天还能练的：读过、切得出块、今天还没练过（练习记录为空或不在今天）。 */
+    @Query(
+        "SELECT COUNT(*) FROM `corpus_sentence` s LEFT JOIN `corpus_practice` p ON p.`sentenceId` = s.`id` " +
+            "WHERE s.`engagedAtSec` IS NOT NULL " +
+            "AND EXISTS (SELECT 1 FROM `corpus_chunk` c WHERE c.`sentenceId` = s.`id`) " +
+            "AND (p.`lastAtSec` IS NULL OR p.`lastAtSec` < :dayStartSec)",
+    )
+    suspend fun availablePlayableCount(dayStartSec: Long): Int
+
     /** 选句只看可练句（切成过块的）**且原文页读过**的；练习记录左连接带出来，没练过的按 0 / null 解。 */
     @Query(
         "SELECT s.`id` AS `id`, s.`text` AS `text`, s.`tokenCount` AS `tokenCount`, s.`readAtSec` AS `readAtSec`, " +
-            "p.`visits` AS `visits`, p.`lastAtSec` AS `lastAtSec` " +
+            "s.`engagedAtSec` AS `engagedAtSec`, p.`visits` AS `visits`, p.`lastAtSec` AS `lastAtSec`, " +
+            "p.`level` AS `level`, p.`dueAtSec` AS `dueAtSec`, p.`topStreak` AS `topStreak` " +
             "FROM `corpus_sentence` s LEFT JOIN `corpus_practice` p ON p.`sentenceId` = s.`id` " +
             "WHERE EXISTS (SELECT 1 FROM `corpus_chunk` c WHERE c.`sentenceId` = s.`id`)",
     )
@@ -116,8 +126,18 @@ interface CorpusSentenceDao {
     @Query("SELECT `id` FROM `corpus_sentence` WHERE `articleId` = :articleId AND `readAtSec` IS NULL ORDER BY `seq`")
     suspend fun unreadInArticle(articleId: Long): List<Long>
 
-    @Query("UPDATE `corpus_sentence` SET `readAtSec` = :nowSec WHERE `articleId` = :articleId AND `readAtSec` IS NULL")
+    @Query(
+        "UPDATE `corpus_sentence` SET `readAtSec` = COALESCE(`readAtSec`, :nowSec), " +
+            "`engagedAtSec` = COALESCE(`engagedAtSec`, :nowSec) WHERE `articleId` = :articleId",
+    )
     suspend fun markArticleRead(articleId: Long, nowSec: Long)
+
+    /** 单句「真的读过」：点词查意思或长按看译文时写一次，重复动手不刷新时刻。 */
+    @Query("UPDATE `corpus_sentence` SET `engagedAtSec` = :nowSec WHERE `id` = :id AND `engagedAtSec` IS NULL")
+    suspend fun markEngaged(id: Long, nowSec: Long): Int
+
+    @Query("UPDATE `corpus_sentence` SET `readAtSec` = :nowSec WHERE `id` = :id AND `readAtSec` IS NULL")
+    suspend fun markSentenceRead(id: Long, nowSec: Long): Int
 
     @Query("SELECT `id` FROM `corpus_sentence` WHERE `articleId` = :articleId ORDER BY `seq` DESC LIMIT 1")
     suspend fun lastSentenceId(articleId: Long): Long?
@@ -139,7 +159,7 @@ interface CorpusSentenceDao {
      */
     @Query(
         "SELECT s.`id` AS `sentenceId`, s.`seq` AS `seq`, s.`paragraph` AS `paragraph`, s.`text` AS `text`, " +
-            "s.`readAtSec` AS `readAtSec`, t.`zh` AS `zh` " +
+            "s.`readAtSec` AS `readAtSec`, s.`engagedAtSec` AS `engagedAtSec`, t.`zh` AS `zh` " +
             "FROM `corpus_sentence` s LEFT JOIN `corpus_translation` t ON t.`sentenceId` = s.`id` " +
             "WHERE s.`articleId` = :articleId ORDER BY s.`paragraph`, s.`seq`",
     )
@@ -155,7 +175,13 @@ interface CorpusSentenceDao {
             "ORDER BY s.`paragraph`, s.`seq`",
     )
     suspend fun untranslated(articleId: Long): List<CorpusSentenceTextRow>
+
+    @Query("SELECT `sentenceId`, `zh` FROM `corpus_translation` WHERE `sentenceId` IN (:ids)")
+    suspend fun translationsOf(ids: List<Long>): List<CorpusTranslationRow>
 }
+
+/** [CorpusSentenceDao.translationsOf] 的一行：一句已有的中文。 */
+data class CorpusTranslationRow(val sentenceId: Long, val zh: String)
 
 /** [CorpusSentenceDao.untranslated] 的一行：一句还没译的原文。 */
 data class CorpusSentenceTextRow(val sentenceId: Long, val text: String)
@@ -166,8 +192,12 @@ data class CorpusSentencePracticeRow(
     val text: String,
     val tokenCount: Int,
     val readAtSec: Long?,
+    val engagedAtSec: Long?,
     val visits: Int?,
     val lastAtSec: Long?,
+    val level: Int?,
+    val dueAtSec: Long?,
+    val topStreak: Int?,
 )
 
 /** [CorpusSentenceDao.paragraphsOf] 的一行：一句原文与它已有的译文。 */
@@ -177,6 +207,7 @@ data class CorpusSentenceLineRow(
     val paragraph: Int,
     val text: String,
     val readAtSec: Long?,
+    val engagedAtSec: Long?,
     val zh: String?,
 )
 

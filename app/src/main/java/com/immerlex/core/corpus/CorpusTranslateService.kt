@@ -85,6 +85,24 @@ class CorpusTranslateService(
         return TranslateOutcome.Done(done, (pending.size - done).coerceAtLeast(0))
     }
 
+    /**
+     * 只译指定的几句（长难句的中文题面）：一批问一次，译到的落库，返回 sentenceId → 中文。
+     * 没配 key 或这次没译出任何一句时返回空表，调用方退回英文题面，不拦着不练。
+     */
+    suspend fun translateSentences(rows: List<CorpusSentenceTextRow>): Map<Long, String> {
+        if (rows.isEmpty() || !aiUsable()) return emptyMap()
+        val raw = try {
+            clientFor().complete(SYSTEM, userPrompt(rows), timeoutMillis = TIMEOUT_MS)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return emptyMap()
+        }
+        val entries = parse(raw, rows) ?: return emptyMap()
+        sink.save(entries)
+        return entries.associate { it.sentenceId to it.zh }
+    }
+
     private fun userPrompt(batch: List<CorpusSentenceTextRow>): String = buildString {
         batch.forEachIndexed { index, row -> append(index + 1).append(". ").append(row.text).append('\n') }
         append("把上面每一句都翻成中文，一句一项，序号照抄，不要合并、不要漏、不要加说明。")

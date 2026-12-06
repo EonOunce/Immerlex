@@ -1,7 +1,10 @@
 package com.immerlex.core.corpus
 
-/** 池里一张块。正确块 id 是它在原文里的序号；干扰块 id 从 [AssemblyPlan.DECOY_BASE] 起。 */
-data class AssemblyCard(val id: Int, val text: String, val correct: Boolean)
+/**
+ * 池里一张块。正确块 id 是它在原文里的序号；干扰块 id 从 [AssemblyPlan.DECOY_BASE] 起。
+ * `preset` = 这一块已经预先放进答案（多提示档），候选池里不再出现。
+ */
+data class AssemblyCard(val id: Int, val text: String, val correct: Boolean, val preset: Boolean = false)
 
 /**
  * 一句的拼装盘面：正确块有几个、展示池里有哪些块（正确 + 干扰混排）。
@@ -21,6 +24,9 @@ data class AssemblyBoard(
     fun shouldSubmit(picked: List<Int>): Boolean = correctCount > 0 && picked.size >= correctCount
 
     fun cardOf(id: Int): AssemblyCard? = cards.firstOrNull { it.id == id }
+
+    /** 已经预放进答案的块 id；作答开始时 picks 从它们起步。 */
+    val presetIds: List<Int> get() = cards.filter { it.preset }.map { it.id }
 
     /** 正确块按原文顺序的文字——`AssemblySentence` 要靠它把块与块之间的标点找回原文里的那一段。 */
     fun correctTexts(): List<String> = cards.filter { it.correct }.sortedBy { it.id }.map { it.text }
@@ -42,21 +48,33 @@ object AssemblyPlan {
 
     val FIXED_DECOYS = listOf("although", "despite", "which", "that", "having done", "to do")
 
-    fun build(correctChunks: List<String>, realDecoys: List<String>, seed: Long): AssemblyBoard {
+    /**
+     * [presetCount] 块正确的块预先放进答案（多提示档）；[maxDecoys] 是干扰块上限
+     * （多提示 0 / 少提示 1 / 无提示 2）。默认值保持老行为：最多四个真实干扰块、至少两个。
+     */
+    fun build(
+        correctChunks: List<String>,
+        realDecoys: List<String>,
+        seed: Long,
+        presetCount: Int = 0,
+        maxDecoys: Int = MAX_REAL_DECOYS,
+    ): AssemblyBoard {
         if (correctChunks.isEmpty()) return AssemblyBoard(correctCount = 0, cards = emptyList())
         val correctKeys = correctChunks.map(::surfaceKey).toSet()
         val decoys = ArrayList<String>()
         for (raw in realDecoys) {
-            if (decoys.size == MAX_REAL_DECOYS) break
+            if (decoys.size >= maxDecoys) break
             val text = raw.trim()
             if (!usableDecoy(text)) continue
             val key = surfaceKey(text)
             if (key in correctKeys || decoys.any { surfaceKey(it) == key }) continue
             decoys += text
         }
-        fillFixed(decoys, correctKeys)
-        val cards = correctChunks.mapIndexed { index, text -> AssemblyCard(index, text, correct = true) } +
-            decoys.mapIndexed { index, text -> AssemblyCard(DECOY_BASE + index, text, correct = false) }
+        if (maxDecoys >= MIN_DECOYS) fillFixed(decoys, correctKeys)
+        val preset = presetCount.coerceIn(0, (correctChunks.size - 1).coerceAtLeast(0))
+        val cards = correctChunks.mapIndexed { index, text ->
+            AssemblyCard(index, text, correct = true, preset = index < preset)
+        } + decoys.mapIndexed { index, text -> AssemblyCard(DECOY_BASE + index, text, correct = false) }
         return AssemblyBoard(
             correctCount = correctChunks.size,
             cards = cards.sortedWith(compareBy({ orderKey(it.text, seed) }, { it.id })),

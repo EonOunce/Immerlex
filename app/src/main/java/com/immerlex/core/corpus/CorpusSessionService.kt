@@ -34,11 +34,12 @@ sealed interface SentencePlan {
     data class Ready(val tasks: List<SentenceTask>) : SentencePlan
 }
 
-/** 一组里的一句：选中结果、它的拼装盘面（自写模式为空盘）、以及这一句进组前的进度。 */
+/** 一组里的一句：选中结果、它的拼装盘面、这一句进组前的进度，以及中文题面（没有就是 null）。 */
 data class SentenceTask(
     val selection: SelectedSentence,
     val board: AssemblyBoard,
     val prior: CorpusPracticeEntity?,
+    val zh: String? = null,
 )
 
 /**
@@ -75,6 +76,7 @@ interface CorpusSessionSource {
     suspend fun decoyPool(sentenceId: Long, limit: Int): List<CorpusChunkEntity>
     suspend fun practiceOf(sentenceId: Long): CorpusPracticeEntity?
     suspend fun upsertPractice(entity: CorpusPracticeEntity)
+    suspend fun translationsOf(ids: List<Long>): Map<Long, String>
 }
 
 class DaoCorpusSessionSource(private val db: ImmerlexDatabase) : CorpusSessionSource {
@@ -97,6 +99,9 @@ class DaoCorpusSessionSource(private val db: ImmerlexDatabase) : CorpusSessionSo
         chunks.decoyPool(sentenceId, limit)
     override suspend fun practiceOf(sentenceId: Long): CorpusPracticeEntity? = practice.bySentence(sentenceId)
     override suspend fun upsertPractice(entity: CorpusPracticeEntity) = practice.upsert(entity)
+    override suspend fun translationsOf(ids: List<Long>): Map<Long, String> =
+        if (ids.isEmpty()) emptyMap()
+        else sentences.translationsOf(ids).associate { it.sentenceId to it.zh }
 }
 
 /**
@@ -122,8 +127,8 @@ class CorpusSessionService(
         }
         val dayStart = dayStartOf(now)
         val seed = dayStart
-        // 只练原文页读过的句子：没读过的句子里那些词你连上下文都没见过，拼它就成了猜词。
-        val read = playable.filter { it.readAtSec != null }
+        // 只练真的读过（点词查过 / 看过的译文）的句子：没读过的句子里那些词你连上下文都没见过。
+        val read = playable.filter { it.engagedAtSec != null }
         if (read.size < SentenceSelection.SESSION_SIZE) {
             return@withContext SentencePlan.NotReadEnough(read.size, SentenceSelection.SESSION_SIZE)
         }
@@ -139,6 +144,9 @@ class CorpusSessionService(
                 tokenCount = row.tokenCount,
                 visits = row.visits ?: 0,
                 lastAtSec = row.lastAtSec,
+                level = row.level ?: 0,
+                dueAtSec = row.dueAtSec ?: 0,
+                topStreak = row.topStreak ?: 0,
                 surfaceHits = hit.surface,
                 lemmaHits = hit.lemma,
             )
@@ -147,31 +155,44 @@ class CorpusSessionService(
 
         val selected = SentenceSelection.select(
             candidates = candidates,
+            nowSec = now.epochSecond,
             dayStartSec = dayStart,
-            sevenDayCutoffSec = SentenceSelection.recentCutoff(dayStart),
             seed = seed,
         )
         if (selected.isEmpty()) return@withContext SentencePlan.NoMoreToday
-        SentencePlan.Ready(selected.map { taskOf(it, seed) })
+        val zh = source.translationsOf(selected.map { it.sentenceId })
+        SentencePlan.Ready(selected.map { it.copy(zh = zh[it.sentenceId]) }.map { taskOf(it, seed) })
     }
 
     /**
-     * 一句离开答题状态时落一次到访。[solved] 只在拼装模式判对时为真；
-     * 自写模式传 null——它不计拼对，也不改 [CorpusPracticeEntity.solves]。
+     * 一句答完：按对错推进等级与下次到期（[SentenceSchedule]），顺带记到访与查词数。
+     * 只写 `corpus_practice`——不写 `review_logs`、不碰单词的 FSRS。
      */
-    suspend fun recordVisit(
+    suspend fun recordOutcome(
         sentenceId: Long,
         lookedUp: Int,
-        solved: Boolean?,
+        correct: Boolean,
         now: Instant = Instant.now(),
     ) = withContext(Dispatchers.IO) {
         val prior = source.practiceOf(sentenceId)
         val count = lookedUp.coerceAtLeast(0)
+        val candidate = prior?.let {
+            SentenceCandidate(
+                sentenceId = it.sentenceId,
+                text = "",
+                tokenCount = 0,
+                visits = it.visits,
+                level = it.level,
+                dueAtSec = it.dueAtSec,
+                topStreak = it.topStreak,
+            )
+        }
+        val next = SentenceSchedule.next(candidate, correct, now.epochSecond)
         source.upsertPractice(
             CorpusPracticeEntity(
                 sentenceId = sentenceId,
                 visits = (prior?.visits ?: 0) + 1,
-                solves = (prior?.solves ?: 0) + if (solved == true) 1 else 0,
+                solves = (prior?.solves ?: 0) + if (correct) 1 else 0,
                 firstLookupCount = if (prior == null || prior.firstLookupCount < 0) {
                     count
                 } else {
@@ -180,6 +201,9 @@ class CorpusSessionService(
                 lastLookupCount = count,
                 firstAtSec = if (prior == null || prior.firstAtSec == 0L) now.epochSecond else prior.firstAtSec,
                 lastAtSec = now.epochSecond,
+                level = next.level,
+                dueAtSec = next.dueAtSec,
+                topStreak = next.topStreak,
             ),
         )
     }
@@ -201,14 +225,13 @@ class CorpusSessionService(
 
     private suspend fun taskOf(selected: SelectedSentence, seed: Long): SentenceTask {
         val prior = source.practiceOf(selected.sentenceId)
-        val board = if (selected.mode == PracticeMode.ASSEMBLY) {
-            val correct = source.chunksOf(selected.sentenceId).sortedBy { it.seq }.map { it.text }
-            val decoys = source.decoyPool(selected.sentenceId, DECOY_SCAN).map { it.text }
-            AssemblyPlan.build(correct, decoys, seed + selected.sentenceId)
-        } else {
-            AssemblyBoard(correctCount = 0, cards = emptyList())
-        }
-        return SentenceTask(selection = selected, board = board, prior = prior)
+        val correct = source.chunksOf(selected.sentenceId).sortedBy { it.seq }.map { it.text }
+        val decoys = source.decoyPool(selected.sentenceId, DECOY_SCAN).map { it.text }
+        // 0 级多提示：预放最前面两块、不给干扰；1 级少提示：1 个干扰；2 级无提示：2 个干扰。
+        val preset = if (selected.level == 0) PRESET_CHUNKS else 0
+        val maxDecoys = selected.level.coerceIn(0, 2)
+        val board = AssemblyPlan.build(correct, decoys, seed + selected.sentenceId, preset, maxDecoys)
+        return SentenceTask(selection = selected, board = board, prior = prior, zh = selected.zh)
     }
 
     private suspend fun targetTerms(now: Instant, dayStart: Long): List<String> {
@@ -219,7 +242,7 @@ class CorpusSessionService(
             .mapTo(terms) { wordSurface(it.word) }
 
         val ids = LinkedHashSet<Long>()
-        val weekAgo = SentenceSelection.recentCutoff(dayStart)
+        val weekAgo = dayStart - 7 * 86_400L
         ids += source.learnedIdsSince(weekAgo)
         ids += source.recalledIdsSince(weekAgo)
         wordsByIds(ids.toList()).forEach { terms += wordSurface(it.word) }
@@ -269,6 +292,7 @@ class CorpusSessionService(
     }
 
     private companion object {
+        const val PRESET_CHUNKS = 2
         /** 今天到期的词最多读这么多；再多也不会带来更值的句子。 */
         const val DUE_LIMIT = 1_000
 

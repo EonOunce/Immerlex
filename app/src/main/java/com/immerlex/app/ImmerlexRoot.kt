@@ -177,6 +177,7 @@ fun ImmerlexRoot() {
                 prefs = container.prefs,
                 roommate = container.roommateService,
                 corpus = container.corpusRepository,
+                boundary = container.dayBoundary,
             )
         }
         initializer {
@@ -232,6 +233,7 @@ fun ImmerlexRoot() {
                 session = container.corpusSessionService,
                 explain = container.corpusExplainService,
                 lookup = container.wordLookup,
+                translator = container.corpusTranslateService,
             )
         }
         initializer {

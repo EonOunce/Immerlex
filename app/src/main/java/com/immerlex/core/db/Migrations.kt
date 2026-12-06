@@ -372,6 +372,20 @@ val MIGRATION_24_25 = object : Migration(24, 25) {
     }
 }
 
+/**
+ * v26：「读过」改成真的动过手，长难句改成提示分级 + 间隔复习。
+ * 句子表加 `engagedAtSec`（点词查意思 / 长按看译文才写），练习表加等级、下次时刻与最高级连对数。
+ * 老练习记录按 0 级、立刻可练处理——它们本来就没有等级可言。
+ */
+val MIGRATION_25_26 = object : Migration(25, 26) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `corpus_sentence` ADD COLUMN `engagedAtSec` INTEGER")
+        db.execSQL("ALTER TABLE `corpus_practice` ADD COLUMN `level` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `corpus_practice` ADD COLUMN `dueAtSec` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `corpus_practice` ADD COLUMN `topStreak` INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
 val MIGRATIONS = arrayOf(
     MIGRATION_1_2,
     MIGRATION_2_3,
@@ -397,4 +411,5 @@ val MIGRATIONS = arrayOf(
     MIGRATION_22_23,
     MIGRATION_23_24,
     MIGRATION_24_25,
+    MIGRATION_25_26,
 )

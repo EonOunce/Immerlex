@@ -84,8 +84,6 @@ fun SentenceScreen(vm: SentenceViewModel, onExit: () -> Unit) {
                             state = state,
                             onToggle = vm::toggle,
                             onDoubt = vm::doubt,
-                            onTyped = vm::setTyped,
-                            onSubmitSelfWrite = vm::submitSelfWrite,
                             onLookup = vm::lookupWord,
                         )
                     state.phase == SentencePhase.ANSWERED && task != null ->
@@ -130,12 +128,11 @@ internal fun SentenceNotice(text: String, onExit: () -> Unit) {
 
 /**
  * 一组做完的结果页：和四选一、连连看同一套——一个主色大卡当主角，一句小字，两个按钮。
- * 拼装那一组数"拼对了几句"，全是自写的那一组数"复现了几句"（自写不判对错）。
+ * 数的是"拼对了几句"。
  */
 @Composable
 private fun SentenceResult(state: SentenceState, onAgain: () -> Unit, onExit: () -> Unit) {
     val accent = LocalAccent.current
-    val assembly = state.assemblyTotal > 0
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -150,15 +147,13 @@ private fun SentenceResult(state: SentenceState, onAgain: () -> Unit, onExit: ()
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
-                stringResource(
-                    if (assembly) R.string.sentence_result_label else R.string.sentence_result_self_label,
-                ),
+                stringResource(R.string.sentence_result_label),
                 style = MaterialTheme.typography.titleMedium,
                 color = ImmerlexColors.Ink.copy(alpha = 0.72f),
             )
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
-                    if (assembly) state.solvedTotal.toString() else state.tasks.size.toString(),
+                    state.solvedTotal.toString(),
                     fontSize = 72.sp,
                     lineHeight = 68.sp,
                     fontFamily = FontFamily.Serif,
@@ -167,11 +162,7 @@ private fun SentenceResult(state: SentenceState, onAgain: () -> Unit, onExit: ()
                     modifier = Modifier.alignByBaseline(),
                 )
                 Text(
-                    if (assembly) {
-                        stringResource(R.string.sentence_result_of, state.assemblyTotal)
-                    } else {
-                        stringResource(R.string.sentence_result_sentences)
-                    },
+                    stringResource(R.string.sentence_result_of, state.tasks.size),
                     fontSize = 24.sp,
                     color = ImmerlexColors.Ink.copy(alpha = 0.8f),
                     modifier = Modifier.padding(start = 8.dp).alignByBaseline(),

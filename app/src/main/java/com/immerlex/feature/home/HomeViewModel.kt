@@ -3,6 +3,7 @@ package com.immerlex.feature.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.immerlex.core.corpus.CorpusRepository
+import com.immerlex.core.schedule.DayBoundary
 import com.immerlex.core.corpus.SentenceSelection
 import com.immerlex.core.db.ChapterDao
 import com.immerlex.core.quiz.QuizMode
@@ -49,6 +50,8 @@ data class HomeState(
     val matchPairs: Int = 0,
     /** 读过、切得出块、真能进组练的句子数；判断与长难句入口同一把尺（[SentenceSelection.SESSION_SIZE]）。 */
     val sentencePlayable: Int = 0,
+    /** 读过一组以上、今天全练完了：入口写「练完啦」。 */
+    val sentenceFinished: Boolean = false,
     /** 语料里已经有可练的句子，但读过的不够一组——卡片写「先读一篇」。 */
     val sentenceNeedsReading: Boolean = false,
     val roomMet: Boolean = false,
@@ -71,6 +74,7 @@ class HomeViewModel(
     private val prefs: AppPreferences,
     private val roommate: RoommateService,
     private val corpus: CorpusRepository,
+    private val boundary: DayBoundary,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(HomeState())
@@ -135,10 +139,13 @@ class HomeViewModel(
             trickyCount = quizCount(quiz.trickyCandidates(now).size, today, segments),
             // 连连看与「今日测验」同一批词，数的是这一段能摆几对（凑不满一对就不出现）。
             matchPairs = quiz.matchPairCount(now, limit, segments),
-            sentencePlayable = corpusStats.readPlayable,
-            // 有可练句但读过的凑不满一组：卡片不能报一个点进去就被拦下的数。
+            // 入口报"今天还能练几句"：读过、切得出块、今天还没练过；练完归零就写「练完啦」。
+            sentencePlayable = corpus.availablePlayableCount(boundary.startOf(now)),
+            // 有可练句但真正读过的凑不满一组：卡片不能报一个点进去就被拦下的数。
             sentenceNeedsReading = corpusStats.playable > 0 &&
                 corpusStats.readPlayable < SentenceSelection.SESSION_SIZE,
+            sentenceFinished = corpusStats.readPlayable >= SentenceSelection.SESSION_SIZE &&
+                corpus.availablePlayableCount(boundary.startOf(now)) == 0,
             roomMet = room.met,
             roomName = room.name,
             roomLine = room.line,

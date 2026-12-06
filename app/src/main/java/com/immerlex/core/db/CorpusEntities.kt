@@ -64,6 +64,11 @@ data class CorpusSentenceEntity(
      * 单独一列而不是复用 `updatedAtSec`——后者进了同步指纹，读过一句不该让下载前多问一句「本机又动过」。
      */
     val readAtSec: Long? = null,
+    /**
+     * 真正动过这一句的时刻（v26）：点过它的词查意思，或长按看过它的译文。
+     * 原文页的「已读」标记与长难句的候选都看这一列——滑过屏幕不算读过。
+     */
+    val engagedAtSec: Long? = null,
     @ColumnInfo(defaultValue = "0") val hasClause: Boolean = false,
     val lastUsedAtSec: Long? = null,
     val updatedAtSec: Long,
@@ -130,6 +135,12 @@ data class CorpusPracticeEntity(
     @ColumnInfo(defaultValue = "-1") val lastLookupCount: Int = -1,
     @ColumnInfo(defaultValue = "0") val firstAtSec: Long = 0,
     @ColumnInfo(defaultValue = "0") val lastAtSec: Long = 0,
+    /** 这一句现在用哪级提示练：0 = 多提示，1 = 少提示，2 = 无提示。 */
+    @ColumnInfo(defaultValue = "0") val level: Int = 0,
+    /** 下一次该出现的时刻（epoch 秒）；0 = 还没练过，立刻可练。 */
+    @ColumnInfo(defaultValue = "0") val dueAtSec: Long = 0,
+    /** 在最高提示等级上连续答对的次数：第一次 14 天，第二次起 30 天。 */
+    @ColumnInfo(defaultValue = "0") val topStreak: Int = 0,
 )
 
 @Entity(

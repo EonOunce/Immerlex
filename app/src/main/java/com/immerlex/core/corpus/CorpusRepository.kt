@@ -79,7 +79,9 @@ class CorpusRepository(private val db: ImmerlexDatabase) {
             paragraphs = rows.groupBy { it.paragraph }.map { (index, lines) ->
                 CorpusParagraph(
                     index = index,
-                    lines = lines.map { CorpusLine(it.sentenceId, it.text, it.readAtSec != null, it.zh) },
+                    lines = lines.map {
+                        CorpusLine(it.sentenceId, it.text, it.readAtSec != null, it.zh, it.engagedAtSec != null)
+                    },
                 )
             },
             sentenceCount = rows.size,
@@ -109,6 +111,36 @@ class CorpusRepository(private val db: ImmerlexDatabase) {
                 sentences.lastIdInParagraph(articleId, paragraph)?.let { articles.updateLastRead(articleId, it) }
             }
         }
+
+    /**
+     * 单句「真的读过」：点词查意思或长按看译文时写一次。
+     * 第一次动手时顺手把 `readAtSec` 与当天的阅读量也补上（这一句之前可能只是滑过），
+     * 已经读过的不重复记账。返回是否第一次。
+     */
+    suspend fun markEngaged(articleId: Long, sentenceId: Long, at: Instant): Boolean =
+        withContext(Dispatchers.IO) {
+            db.withTransaction {
+                val first = sentences.markEngaged(sentenceId, at.epochSecond) > 0
+                if (first && sentences.markSentenceRead(sentenceId, at.epochSecond) > 0) {
+                    val epochDay = at.atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
+                    readDays.insertAll(
+                        sentences.wordsOf(listOf(sentenceId)).map {
+                            CorpusReadDayEntity(epochDay = epochDay, sentenceId = it.sentenceId, words = it.words)
+                        },
+                    )
+                }
+                first
+            }
+        }
+
+    /** 这几句已有的中文译文；长难句的中文题面优先用现成的，缺的再问一次模型。 */
+    suspend fun translationsOf(ids: List<Long>): Map<Long, String> = withContext(Dispatchers.IO) {
+        if (ids.isEmpty()) emptyMap() else sentences.translationsOf(ids).associate { it.sentenceId to it.zh }
+    }
+
+    /** 今天还能练的长难句数：读过、切得出块、今天还没练过。 */
+    suspend fun availablePlayableCount(dayStartSec: Long): Int =
+        withContext(Dispatchers.IO) { sentences.availablePlayableCount(dayStartSec) }
 
     /**
      * 「读完了」：整篇一次记成读过。没读过的句子才进当天的阅读量，已经读过的不会重复累加；

@@ -43,27 +43,20 @@ import com.immerlex.app.ui.capsule
 import com.immerlex.app.ui.detectTapOnly
 import com.immerlex.app.ui.readingStyle
 import com.immerlex.core.corpus.AssemblySentence
-import com.immerlex.core.corpus.PracticeMode
 
 /**
- * 答题中的一屏（路线文档 §7.2–§7.4）。拼装与自写是同一组里的两种练法：
- * 拼装给词块、填满自动提交；自写给一个输入框，写完自己对一眼。
- * 目标词提示在两处都能点——这里不是测验，目标词本身也可以查。
+ * 答题中的一屏：题面是这一句的中文译文（没有译文时退回英文原句），
+ * 下面给打乱的词块，按原文顺序点出来；填满自动提交。
+ * 目标词提示点一下就能查——这里不是测验，目标词本身也可以查。
  */
 @Composable
 internal fun SentenceQuestion(
     state: SentenceState,
     onToggle: (Int) -> Unit,
     onDoubt: () -> Unit,
-    onTyped: (String) -> Unit,
-    onSubmitSelfWrite: () -> Unit,
     onLookup: (String) -> Unit,
 ) {
-    val task = state.task ?: return
-    when (task.selection.mode) {
-        PracticeMode.ASSEMBLY -> AssemblyQuestion(state, onToggle, onDoubt, onLookup)
-        PracticeMode.SELF_WRITE -> SelfWriteQuestion(state, onTyped, onSubmitSelfWrite, onLookup)
-    }
+    AssemblyQuestion(state, onToggle, onDoubt, onLookup)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -86,6 +79,7 @@ private fun AssemblyQuestion(
             SentenceBadge(stringResource(R.string.sentence_assembly_badge))
             SentenceProgress(state)
         }
+        PromptCard(task.zh, task.selection.text)
         TargetChips(task.selection.targetWords, onLookup)
         Text(
             stringResource(R.string.sentence_slot_hint),
@@ -98,7 +92,7 @@ private fun AssemblyQuestion(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            task.board.cards.filter { it.id !in state.picks }.forEach { card ->
+            task.board.cards.filter { !it.preset && it.id !in state.picks }.forEach { card ->
                 ChunkCard(card.text) { onToggle(card.id) }
             }
         }
@@ -106,6 +100,28 @@ private fun AssemblyQuestion(
         OutlinedButton(onClick = onDoubt, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.quiz_doubt))
         }
+    }
+}
+
+/** 题面：有中文译文就只给中文（看着中文拼回英文）；没有译文时退回英文原句。 */
+@Composable
+private fun PromptCard(zh: String?, english: String) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .capsule(radius = 18.dp, elevation = 1.dp)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            stringResource(if (zh != null) R.string.sentence_prompt_zh else R.string.sentence_prompt_en),
+            style = MaterialTheme.typography.labelSmall,
+            color = ImmerlexColors.Meta,
+        )
+        Text(
+            zh ?: english,
+            style = readingStyle(MaterialTheme.typography.bodyLarge),
+        )
     }
 }
 
@@ -196,44 +212,5 @@ private fun ChunkCard(text: String, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Text(text, style = readingStyle(MaterialTheme.typography.bodyLarge))
-    }
-}
-
-@Composable
-private fun SelfWriteQuestion(
-    state: SentenceState,
-    onTyped: (String) -> Unit,
-    onSubmit: () -> Unit,
-    onLookup: (String) -> Unit,
-) {
-    val task = state.task ?: return
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SentenceBadge(stringResource(R.string.sentence_self_badge))
-            SentenceProgress(state)
-        }
-        TargetChips(task.selection.targetWords, onLookup)
-        Text(
-            stringResource(R.string.sentence_self_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = ImmerlexColors.Meta,
-        )
-        OutlinedTextField(
-            value = state.typed,
-            onValueChange = onTyped,
-            modifier = Modifier.fillMaxWidth(),
-            textStyle = readingStyle(MaterialTheme.typography.bodyLarge),
-            minLines = 4,
-            placeholder = { Text(stringResource(R.string.sentence_self_placeholder)) },
-        )
-        Button(onClick = onSubmit, enabled = state.typed.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.sentence_compare))
-        }
     }
 }

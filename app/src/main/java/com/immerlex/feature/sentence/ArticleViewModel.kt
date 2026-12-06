@@ -38,8 +38,8 @@ data class ArticleState(
     val sentenceCount: Int get() = article?.sentenceCount ?: 0
     val translated: Int get() = article?.translated ?: 0
     val allTranslated: Boolean get() = sentenceCount > 0 && translated >= sentenceCount
-    /** 整篇每一句都读过（滑到了底或点过「读完了」）。 */
-    val finished: Boolean get() = lines.isNotEmpty() && lines.all { it.read }
+    /** 整篇每一句都动过手（点词查过 / 看过译文 / 点过「读完了」）。滑过屏幕不算。 */
+    val finished: Boolean get() = lines.isNotEmpty() && lines.all { it.engaged }
 }
 
 /**
@@ -128,19 +128,32 @@ class ArticleViewModel(
             viewModelScope.launch { _messages.emit(UiMessage(R.string.article_need_translate)) }
             return
         }
+        val opening = sentenceId !in _state.value.revealed
         _state.update {
-            it.copy(revealed = if (sentenceId in it.revealed) it.revealed - sentenceId else it.revealed + sentenceId)
+            it.copy(revealed = if (opening) it.revealed + sentenceId else it.revealed - sentenceId)
         }
+        // 掀开译文才算真的读过这一句；收起不算。
+        if (opening) markEngaged(sentenceId)
     }
 
-    /** 点中一句里的某个字符：认识的短语就整条查，认不出就查那个词。 */
-    fun lookupAt(text: String, offset: Int) {
+    /** 点中一句里的某个字符：认识的短语就整条查，认不出就查那个词。查到了才算读过这一句。 */
+    fun lookupAt(sentenceId: Long, text: String, offset: Int) {
         val id = articleId
         viewModelScope.launch {
             val query = lookup.phraseAt(text, offset) ?: return@launch
+            markEngaged(sentenceId)
             val result = lookup.lookup(query)
             if (articleId == id) _state.update { it.copy(lookup = result) }
         }
+    }
+
+    /** 「读过」= 点词查过或长按看过译文；标记立刻画出来，库里的写入跟着走。 */
+    private fun markEngaged(sentenceId: Long) {
+        val line = _state.value.lines.firstOrNull { it.sentenceId == sentenceId } ?: return
+        if (line.engaged) return
+        _state.update { it.copy(article = it.article?.withEngaged(sentenceId)) }
+        val id = articleId
+        viewModelScope.launch { repo.markEngaged(id, sentenceId, Instant.now()) }
     }
 
     fun closeLookup() {
@@ -176,6 +189,12 @@ class ArticleViewModel(
         _state.update { it.copy(article = read) }
     }
 }
+
+private fun CorpusArticleRead.withEngaged(sentenceId: Long): CorpusArticleRead = copy(
+    paragraphs = paragraphs.map { p ->
+        p.copy(lines = p.lines.map { if (it.sentenceId == sentenceId) it.copy(engaged = true) else it })
+    },
+)
 
 private val TOKEN = Regex("[A-Za-z][A-Za-z'-]*")
 

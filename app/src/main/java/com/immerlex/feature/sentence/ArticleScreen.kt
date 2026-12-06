@@ -1,14 +1,18 @@
 package com.immerlex.feature.sentence
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -16,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -32,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -140,7 +146,7 @@ private fun ArticleBody(
     state: ArticleState,
     onToggle: (Long) -> Unit,
     onSeen: (Int) -> Unit,
-    onLookup: (String, Int) -> Unit,
+    onLookup: (Long, String, Int) -> Unit,
     onFinish: () -> Unit,
     onBarVisibility: (Boolean) -> Unit,
 ) {
@@ -226,13 +232,23 @@ private fun ArticleHeader(state: ArticleState) {
             style = MaterialTheme.typography.headlineSmall.copy(fontSize = 30.sp, lineHeight = 40.sp),
             fontWeight = FontWeight.SemiBold,
         )
-        if (meta.isNotEmpty()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (meta.isNotEmpty()) {
+                Text(
+                    meta,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = ImmerlexColors.Meta,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
             Text(
-                meta,
+                stringResource(R.string.article_read_progress, article.engagedCount, article.sentenceCount),
                 style = MaterialTheme.typography.labelMedium,
                 color = ImmerlexColors.Meta,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -246,7 +262,7 @@ private fun ArticleLine(
     glosses: Map<String, String>,
     fontScale: Float,
     onToggle: (Long) -> Unit,
-    onLookup: (String, Int) -> Unit,
+    onLookup: (Long, String, Int) -> Unit,
 ) {
     var layout by remember(line.text) { mutableStateOf<TextLayoutResult?>(null) }
     val glossed = remember(line.text, glosses) { ArticleGloss.build(line.text, glosses) }
@@ -264,7 +280,20 @@ private fun ArticleLine(
             }
         }
     }
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        // 读过的标记：点词查过或看过译文的句子，左边一条浅灰短竖线。
+        Box(
+            modifier = Modifier
+                .padding(top = 8.dp)
+                .width(3.dp)
+                .height(20.dp)
+                .background(
+                    if (line.engaged) ImmerlexColors.Meta.copy(alpha = 0.55f) else Color.Transparent,
+                    RoundedCornerShape(2.dp),
+                ),
+        )
+        Spacer(Modifier.width(7.dp))
+        Column(modifier = Modifier.weight(1f)) {
         Text(
             body,
             style = readingStyle(
@@ -281,7 +310,11 @@ private fun ArticleLine(
                         onTap = { position ->
                             layout?.let { result ->
                                 val at = result.getOffsetForPosition(position)
-                                onLookup(line.text, glossed.map.getOrElse(at) { line.text.lastIndex.coerceAtLeast(0) })
+                                onLookup(
+                                    line.sentenceId,
+                                    line.text,
+                                    glossed.map.getOrElse(at) { line.text.lastIndex.coerceAtLeast(0) },
+                                )
                             }
                         },
                         onLongPress = { onToggle(line.sentenceId) },
@@ -302,6 +335,7 @@ private fun ArticleLine(
                         detectTapGestures(onLongPress = { onToggle(line.sentenceId) })
                     },
             )
+        }
         }
     }
 }

@@ -47,7 +47,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         MakeupStateEntity::class,
         ImportBookEntity::class,
     ],
-    version = 25,
+    version = 26,
     exportSchema = true,
 )
 abstract class ImmerlexDatabase : RoomDatabase() {

@@ -277,6 +277,7 @@ private fun QuizEntries(
             label = stringResource(R.string.home_sentence_card),
             value = when {
                 state.sentenceNeedsReading -> stringResource(R.string.home_sentence_card_read_first)
+                state.sentenceFinished -> stringResource(R.string.home_sentence_card_finished)
                 state.sentencePlayable > 0 ->
                     stringResource(R.string.home_sentence_card_count, state.sentencePlayable)
                 else -> stringResource(R.string.home_sentence_card_none)

@@ -107,6 +107,9 @@ data class CorpusArticleRead(
 ) {
     val readCount: Int get() = paragraphs.sumOf { paragraph -> paragraph.lines.count { it.read } }
 
+    /** 真正动过手的句子数：点词查过或长按看过译文。原文页的「已读 x / y 句」用它。 */
+    val engagedCount: Int get() = paragraphs.sumOf { paragraph -> paragraph.lines.count { it.engaged } }
+
     val fullyTranslated: Boolean get() = sentenceCount > 0 && translated >= sentenceCount
 }
 
@@ -119,6 +122,8 @@ data class CorpusLine(
     val text: String,
     val read: Boolean,
     val zh: String?,
+    /** 点词查过或长按看过译文；滑过屏幕只算 [read]。 */
+    val engaged: Boolean = false,
 )
 
 /**
