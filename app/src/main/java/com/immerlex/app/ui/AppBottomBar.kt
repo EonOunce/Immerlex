@@ -9,10 +9,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -30,7 +28,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** 底部导航的一格。列表正中间那一格会画成抬起的主色圆，其余四格是图标 + 小字。 */
+/** 底部导航的一格。 */
 data class NavSlot(
     val route: String,
     val labelRes: Int,
@@ -38,8 +36,8 @@ data class NavSlot(
 )
 
 /**
- * 五格中间主页的底栏：一条浮起的圆角胶囊，正中一格是一枚压在胶囊上沿的主色圆，
- * 一眼就知道"主页在中间"。选中项用主色、未选用灰，胶囊本身跟随深浅色。
+ * 三格底栏：首页 / 书桌 / 我的，三格平分、没有抬起的主角。
+ * 一条浮起的圆角胶囊，选中项用主色、未选用灰，胶囊本身跟随深浅色。
  */
 @Composable
 fun AppBottomBar(
@@ -48,21 +46,20 @@ fun AppBottomBar(
     onSelect: (NavSlot) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val centerIndex = slots.size / 2
     val bottomInset = NavigationBarDefaults.windowInsets.asPaddingValues().calculateBottomPadding()
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(80.dp + bottomInset),
+            .height(72.dp + bottomInset),
     ) {
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(start = 12.dp, end = 12.dp, bottom = 8.dp + bottomInset)
                 .fillMaxWidth()
-                .height(58.dp)
-                .shadow(8.dp, RoundedCornerShape(29.dp))
-                .clip(RoundedCornerShape(29.dp))
+                .height(56.dp)
+                .shadow(8.dp, RoundedCornerShape(28.dp))
+                .clip(RoundedCornerShape(28.dp))
                 .background(MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)),
         )
         Row(
@@ -70,54 +67,34 @@ fun AppBottomBar(
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 8.dp + bottomInset)
                 .fillMaxWidth()
-                .height(58.dp),
+                .height(56.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            slots.forEachIndexed { index, slot ->
+            slots.forEach { slot ->
                 val selected = currentRoute == slot.route
-                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    if (index == centerIndex) {
-                        CenterItem(
-                            selected = selected,
-                            icon = slot.icon,
-                            labelRes = slot.labelRes,
-                            onClick = { onSelect(slot) },
-                        )
-                    } else {
-                        SideItem(
-                            selected = selected,
-                            icon = slot.icon,
-                            labelRes = slot.labelRes,
-                            onClick = { onSelect(slot) },
-                        )
-                    }
-                }
+                TabItem(
+                    selected = selected,
+                    icon = slot.icon,
+                    labelRes = slot.labelRes,
+                    onClick = { onSelect(slot) },
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }
 }
 
 @Composable
-private fun CenterItem(selected: Boolean, icon: ImageVector, labelRes: Int, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .offset(y = (-8).dp)
-            .size(54.dp)
-            .shadow(if (selected) 10.dp else 5.dp, CircleShape)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primary)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = stringResource(labelRes), tint = MaterialTheme.colorScheme.onPrimary)
-    }
-}
-
-@Composable
-private fun SideItem(selected: Boolean, icon: ImageVector, labelRes: Int, onClick: () -> Unit) {
+private fun TabItem(
+    selected: Boolean,
+    icon: ImageVector,
+    labelRes: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
@@ -125,7 +102,7 @@ private fun SideItem(selected: Boolean, icon: ImageVector, labelRes: Int, onClic
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(icon, contentDescription = stringResource(labelRes), tint = tint, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.height(3.dp))
+        Spacer(Modifier.height(2.dp))
         Text(
             stringResource(labelRes),
             fontSize = 11.sp,

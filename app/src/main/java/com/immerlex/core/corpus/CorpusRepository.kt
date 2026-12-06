@@ -3,12 +3,14 @@ package com.immerlex.core.corpus
 import androidx.room.withTransaction
 import com.immerlex.core.db.CorpusArticleEntity
 import com.immerlex.core.db.CorpusChunkEntity
+import com.immerlex.core.db.CorpusReadDayEntity
 import com.immerlex.core.db.CorpusSentenceEntity
 import com.immerlex.core.db.CorpusSentenceTextRow
 import com.immerlex.core.db.CorpusTokenEntity
 import com.immerlex.core.db.CorpusTranslationEntity
 import com.immerlex.core.db.ImmerlexDatabase
 import java.time.Instant
+import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -26,6 +28,7 @@ class CorpusRepository(private val db: ImmerlexDatabase) {
     private val tokens get() = db.corpusTokenDao()
     private val chunks get() = db.corpusChunkDao()
     private val translations get() = db.corpusTranslationDao()
+    private val readDays get() = db.corpusReadDayDao()
 
     suspend fun import(draft: CorpusArticleDraft): CorpusImportOutcome = withContext(Dispatchers.IO) {
         val bodyHash = CorpusHash.sha256(CorpusText.normalize(draft.body))
@@ -81,12 +84,67 @@ class CorpusRepository(private val db: ImmerlexDatabase) {
             },
             sentenceCount = rows.size,
             translated = translations.countByArticle(articleId),
+            lastReadSentenceId = article.lastReadSentenceId,
         )
     }
 
-    /** 读到哪一段就整段落一次"读过"。只写第一次，也不碰同步指纹里那一列。 */
+    /**
+     * 读到哪一段就整段落一次"读过"。只写第一次，也不碰同步指纹里那一列；
+     * 同一次里把这一段的词数记到当天、把阅读位置挪到这一段末尾，所以阅读统计与
+     * "上次读到哪"都出自这一处，界面不另记。
+     */
     suspend fun markParagraphRead(articleId: Long, paragraph: Int, at: Instant) =
-        withContext(Dispatchers.IO) { sentences.markParagraphRead(articleId, paragraph, at.epochSecond) }
+        withContext(Dispatchers.IO) {
+            db.withTransaction {
+                val unread = sentences.unreadInParagraph(articleId, paragraph)
+                sentences.markParagraphRead(articleId, paragraph, at.epochSecond)
+                if (unread.isNotEmpty()) {
+                    val epochDay = at.atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
+                    readDays.insertAll(
+                        sentences.wordsOf(unread).map {
+                            CorpusReadDayEntity(epochDay = epochDay, sentenceId = it.sentenceId, words = it.words)
+                        },
+                    )
+                }
+                sentences.lastIdInParagraph(articleId, paragraph)?.let { articles.updateLastRead(articleId, it) }
+            }
+        }
+
+    /**
+     * 「读完了」：整篇一次记成读过。没读过的句子才进当天的阅读量，已经读过的不会重复累加；
+     * 阅读位置挪到全篇最后一句。长难句练习下一次就会看到这一篇。
+     */
+    suspend fun markArticleRead(articleId: Long, at: Instant) = withContext(Dispatchers.IO) {
+        db.withTransaction {
+            val unread = sentences.unreadInArticle(articleId)
+            sentences.markArticleRead(articleId, at.epochSecond)
+            if (unread.isNotEmpty()) {
+                val epochDay = at.atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
+                readDays.insertAll(
+                    sentences.wordsOf(unread).map {
+                        CorpusReadDayEntity(epochDay = epochDay, sentenceId = it.sentenceId, words = it.words)
+                    },
+                )
+            }
+            sentences.lastSentenceId(articleId)?.let { articles.updateLastRead(articleId, it) }
+        }
+    }
+
+    /** 阅读统计：读过几篇 / 多少词 / 今天多少词 / 最近 [days] 天每天多少词。 */
+    suspend fun readStats(at: Instant, days: Int = 30): CorpusReadStats = withContext(Dispatchers.IO) {
+        val today = at.atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
+        val daily = readDays.dailySince(today - (days - 1))
+        CorpusReadStats(
+            articles = sentences.readArticleCount(),
+            words = sentences.readWordCount(),
+            todayWords = daily.firstOrNull { it.epochDay == today }?.words ?: 0,
+            daily = daily.map { CorpusReadDay(it.epochDay, it.words) },
+        )
+    }
+
+    /** 上次读到哪一句；0 = 还没读过，原文页从头开始。 */
+    suspend fun lastReadSentenceId(articleId: Long): Long =
+        withContext(Dispatchers.IO) { articles.lastReadSentenceId(articleId) ?: 0 }
 
     suspend fun untranslated(articleId: Long): List<CorpusSentenceTextRow> =
         withContext(Dispatchers.IO) { sentences.untranslated(articleId) }

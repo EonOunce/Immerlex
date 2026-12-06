@@ -43,11 +43,14 @@ fun ChapterSheet(
     onDismiss: () -> Unit,
     onRewrite: () -> Unit,
     onDelete: (Long) -> Unit,
+    /** 导入的书只有"切节"：没有删章与重写按钮。 */
+    actions: Boolean = true,
+    title: String? = null,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
             Text(
-                stringResource(R.string.reader_chapters_title),
+                title ?: stringResource(R.string.reader_chapters_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
@@ -72,18 +75,22 @@ fun ChapterSheet(
                             },
                         )
                     }
-                    IconButton(onClick = { onDelete(chapter.id) }) {
-                        Icon(
-                            Icons.Filled.Delete,
-                            contentDescription = stringResource(R.string.reader_chapter_delete),
-                            tint = ImmerlexColors.Meta,
-                        )
+                    if (actions) {
+                        IconButton(onClick = { onDelete(chapter.id) }) {
+                            Icon(
+                                Icons.Filled.Delete,
+                                contentDescription = stringResource(R.string.reader_chapter_delete),
+                                tint = ImmerlexColors.Meta,
+                            )
+                        }
                     }
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = onRewrite, enabled = !generating && chapters.isNotEmpty()) {
-                Text(stringResource(if (generating) R.string.reader_generating else R.string.reader_rewrite))
+            if (actions) {
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = onRewrite, enabled = !generating && chapters.isNotEmpty()) {
+                    Text(stringResource(if (generating) R.string.reader_generating else R.string.reader_rewrite))
+                }
             }
             Spacer(Modifier.height(24.dp))
         }

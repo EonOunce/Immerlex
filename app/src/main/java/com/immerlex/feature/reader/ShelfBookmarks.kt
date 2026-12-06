@@ -3,7 +3,6 @@ package com.immerlex.feature.reader
 import com.immerlex.core.db.ChapterDao
 import com.immerlex.core.db.ChapterEntity
 import com.immerlex.core.db.KIND_SERIAL
-import com.immerlex.core.db.KIND_SHORT
 import com.immerlex.core.db.READING_BOOK_PREFIX
 import com.immerlex.core.db.READING_SHORT_PREFIX
 import com.immerlex.core.db.ReadingPositionDao
@@ -77,7 +76,8 @@ class ShelfBookmarks(
     suspend fun remember(chapter: ChapterEntity?) {
         val key = when {
             chapter == null -> bookReadingKey(prefs.genre)
-            chapter.kind == KIND_SHORT -> shortReadingKey(chapter.id)
+            // 短篇与导入的小说都按"篇"记：它们没有连载的题材，共用 short:<章 id> 这一种位置。
+            chapter.kind != KIND_SERIAL -> shortReadingKey(chapter.id)
             else -> bookReadingKey(chapter.genre)
         }
         positionDao.upsert(ReadingPositionEntity(key, chapter?.id ?: 0, Instant.now().epochSecond))

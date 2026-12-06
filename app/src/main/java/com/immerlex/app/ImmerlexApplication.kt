@@ -22,6 +22,8 @@ import com.immerlex.core.corpus.DaoCorpusExplainSource
 import com.immerlex.core.corpus.DaoCorpusSessionSource
 import com.immerlex.core.corpus.DaoCorpusTranslateSink
 import com.immerlex.core.corpus.HttpCorpusFetcher
+import com.immerlex.core.embed.BookImporter
+import com.immerlex.core.embed.ChineseEmbedder
 import com.immerlex.core.db.ImmerlexDatabase
 import com.immerlex.core.dict.EcdictDictionary
 import com.immerlex.core.fsrs.Scheduler
@@ -171,6 +173,19 @@ class AppContainer(context: Context) {
     val corpusSessionService: CorpusSessionService by lazy {
         CorpusSessionService(DaoCorpusSessionSource(db)) { dayBoundary.startOf(it) }
     }
+    // 导入中文小说时嵌词：挑位置可以问模型，问不到就本地均匀摊开，原文一个字不改。
+    val chineseEmbedder: ChineseEmbedder by lazy {
+        ChineseEmbedder(
+            chapterDao = db.chapterDao(),
+            queue = scheduleService,
+            clientFor = { OpenAiCompatClient(aiConfig()) },
+            aiUsable = { aiConfig().isUsable },
+            density = { prefs.density },
+            dailyNewLimit = { prefs.dailyNewLimit },
+        )
+    }
+    // 整本书导入：TXT / EPUB / AZW3 解析后只切节落库，嵌词等读的时候再按当天的词做。
+    val bookImporter: BookImporter by lazy { BookImporter(db) }
     // 「问为什么」只在用户点按钮时才调 AI：同一句 + 同一条错位序列只问一次，结果留缓存。
     val corpusExplainService: CorpusExplainService by lazy {
         CorpusExplainService(

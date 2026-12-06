@@ -69,6 +69,17 @@ data class CorpusStats(
     val isEmpty: Boolean get() = articles == 0
 }
 
+/** 「统计」页的阅读那一段：读过几篇、一共读过多少词、今天多少词、窗口内每天的阅读量。 */
+data class CorpusReadStats(
+    val articles: Int,
+    val words: Int,
+    val todayWords: Int,
+    val daily: List<CorpusReadDay>,
+)
+
+/** 某一天读了几个词；没读过的日子不在这一列里，由界面补 0。 */
+data class CorpusReadDay(val epochDay: Long, val words: Int)
+
 /** 语料管理页的一行。句子数现查，`corpus_article` 自己不存这个数。 */
 data class CorpusArticleSummary(
     val id: Long,
@@ -92,6 +103,7 @@ data class CorpusArticleRead(
     val paragraphs: List<CorpusParagraph>,
     val sentenceCount: Int,
     val translated: Int,
+    val lastReadSentenceId: Long = 0,
 ) {
     val readCount: Int get() = paragraphs.sumOf { paragraph -> paragraph.lines.count { it.read } }
 

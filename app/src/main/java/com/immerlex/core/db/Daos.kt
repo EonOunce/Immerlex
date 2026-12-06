@@ -53,6 +53,14 @@ interface WordDao {
     @Query("SELECT COUNT(*) FROM words WHERE stability IS NULL")
     suspend fun newCount(): Int
 
+    /** 统计页「已背单词」：学过（有过一次排期）的去重词数。 */
+    @Query("SELECT COUNT(*) FROM words WHERE stability IS NOT NULL")
+    suspend fun learnedCount(): Int
+
+    /** 统计页小字「其中已掌握」：间隔推到 21 天以上的词，与战绩页同一个口径。 */
+    @Query("SELECT COUNT(*) FROM words WHERE intervalDays >= :days")
+    suspend fun masteredCount(days: Int): Int
+
     // Unreviewed words first, then by earliest due; NULL due sorts with the unreviewed head.
     @Query(
         """
@@ -123,6 +131,27 @@ interface ChapterDao {
     )
     suspend fun shortStories(): List<ShortRow>
 
+    /** 书桌上旧的一次性中文导入：一篇一行，按导入的先后倒排。整本书拆出来的节不算。 */
+    @Query(
+        "SELECT id, title, createdAtSec FROM chapters " +
+            "WHERE kind = 'imported' AND importBookId = 0 ORDER BY createdAtSec DESC, id DESC",
+    )
+    suspend fun importedStories(): List<ImportedRow>
+
+    /** 一本书里的节（章的目录复用 [ChapterOption]）：按节号排。 */
+    @Query("SELECT id, number, title FROM chapters WHERE importBookId = :bookId ORDER BY number ASC, id ASC")
+    suspend fun titlesForBook(bookId: Long): List<ChapterOption>
+
+    /** 第一次点开一本还没读过的书时，落在第一节。 */
+    @Query("SELECT * FROM chapters WHERE importBookId = :bookId ORDER BY number ASC, id ASC LIMIT 1")
+    suspend fun firstOfBook(bookId: Long): ChapterEntity?
+
+    @Query("DELETE FROM chapters WHERE importBookId = :bookId")
+    suspend fun deleteByBook(bookId: Long)
+
+    @Query("SELECT COUNT(*) FROM chapters WHERE importBookId = :bookId")
+    suspend fun countOfBook(bookId: Long): Int
+
     /** 书架卡片上的"读到第 N 章"：一次把所有阅读位置指向的章号取回，不在循环里查库。 */
     @Query("SELECT id, number, title FROM chapters WHERE id IN (:ids)")
     suspend fun optionsFor(ids: List<Long>): List<ChapterOption>
@@ -149,6 +178,13 @@ data class ShortRow(
     val createdAtSec: Long,
 )
 
+/** 书桌上的一篇导入小说；正文去阅读页看，这里只要标题与导入时间。 */
+data class ImportedRow(
+    val id: Long,
+    val title: String,
+    val createdAtSec: Long,
+)
+
 /** A row of the chapter switcher on the reading page. */
 data class ChapterOption(
     val id: Long,
@@ -161,6 +197,45 @@ data class ChapterRecap(
     val title: String,
     val summary: String,
 )
+
+/** 书桌上一本导入书：书名、来源格式、节数，以及上次读到哪一节。 */
+data class ImportBookCard(
+    val id: Long,
+    val title: String,
+    val format: String,
+    val createdAtSec: Long,
+    val sections: Int,
+    val lastSectionId: Long,
+)
+
+@Dao
+interface ImportBookDao {
+    @Insert
+    suspend fun insert(entity: ImportBookEntity): Long
+
+    @Query("SELECT * FROM import_book WHERE id = :id")
+    suspend fun byId(id: Long): ImportBookEntity?
+
+    @Query("SELECT * FROM import_book ORDER BY createdAtSec DESC, id DESC")
+    suspend fun all(): List<ImportBookEntity>
+
+    @Query("UPDATE import_book SET lastSectionId = :sectionId WHERE id = :id")
+    suspend fun setLastSection(id: Long, sectionId: Long)
+
+    @Query("DELETE FROM import_book WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("SELECT COUNT(*) FROM import_book")
+    suspend fun totalCount(): Int
+
+    @Query(
+        "SELECT b.id AS id, b.title AS title, b.format AS format, b.createdAtSec AS createdAtSec, " +
+            "COUNT(c.id) AS sections, b.lastSectionId AS lastSectionId " +
+            "FROM import_book b LEFT JOIN chapters c ON c.importBookId = b.id " +
+            "GROUP BY b.id ORDER BY b.createdAtSec DESC, b.id DESC",
+    )
+    suspend fun cards(): List<ImportBookCard>
+}
 
 @Dao
 interface ReviewLogDao {

@@ -13,11 +13,15 @@ import com.immerlex.core.ai.Segment
 import com.immerlex.core.ai.ShortPlan
 import com.immerlex.core.corpus.CorpusRepository
 import com.immerlex.core.db.ChapterDao
+import com.immerlex.core.db.ImportBookDao
 import com.immerlex.core.db.ChapterEntity
 import com.immerlex.core.db.KIND_SERIAL
 import com.immerlex.core.db.ReadingPositionDao
 import com.immerlex.core.db.ReviewLogDao
 import com.immerlex.core.db.WordDao
+import com.immerlex.core.ebook.EbookFailure
+import com.immerlex.core.embed.BookImporter
+import com.immerlex.core.embed.ChineseEmbedder
 import com.immerlex.core.fsrs.Rating
 import com.immerlex.core.material.WordLookup
 import com.immerlex.core.material.normalizeSurface
@@ -31,6 +35,7 @@ import com.immerlex.core.settings.AppPreferences
 import com.immerlex.core.tricky.TrickyCard
 import com.immerlex.core.tricky.TrickyRepository
 import com.immerlex.core.tricky.TrickyWord
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -38,6 +43,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class ReaderViewModel(
     private val chapterDao: ChapterDao,
@@ -52,6 +58,9 @@ class ReaderViewModel(
     private val notifier: GenerationNotifier,
     private val lookup: WordLookup,
     private val corpus: CorpusRepository,
+    private val embedder: ChineseEmbedder,
+    private val bookDao: ImportBookDao,
+    private val bookImporter: BookImporter,
     boundary: DayBoundary,
 ) : ViewModel() {
 
@@ -79,9 +88,15 @@ class ReaderViewModel(
 
     fun reload() = viewModelScope.launch { load() }
 
-    /** 打开书架那一刻重读一次外刊列表：刚导入 / 删掉的那一篇不必等换章才出现。 */
-    fun refreshShelf() = viewModelScope.launch {
-        _state.value = _state.value.copy(articles = corpus.summaries())
+    /** 上书桌那一刻重读三份列表：刚导入、刚生成、刚删掉的东西不必等换章才出现。 */
+    fun refreshDesk() = viewModelScope.launch {
+        _state.value = _state.value.copy(
+            books = bookmarks.books(prefs.genre),
+            shorts = chapterDao.shortStories(),
+            imports = chapterDao.importedStories(),
+            importBooks = bookDao.cards(),
+            articles = corpus.summaries(),
+        )
     }
 
     fun generate() = writing {
@@ -89,8 +104,115 @@ class ReaderViewModel(
     }
 
     /** 短篇：单篇自足，不读也不写故事档案；成功就停在写好的这一篇上。 */
-    fun generateShort(plan: ShortPlan) = writing(after = { load(it.chapter.id) }) {
-        notifier.runTracked { generator.generateShort(plan, dailyNewLimit = prefs.dailyNewLimit) }
+    fun generateShort(plan: ShortPlan, onRead: (() -> Unit)? = null) =
+        writing(after = {
+            load(it.chapter.id)
+            onRead?.invoke()
+        }) {
+            notifier.runTracked { generator.generateShort(plan, dailyNewLimit = prefs.dailyNewLimit) }
+        }
+
+    /**
+     * 导入一篇中文：嵌词走 [ChineseEmbedder]——AI 按千字一批挑插入点，没配 key 或某批失败就本地均分，
+     * 原文一个字都不改。写完就停在导进来的这一篇上，[onRead] 负责把用户送到阅读页。
+     */
+    fun importChinese(title: String, text: String, onRead: () -> Unit = {}) = viewModelScope.launch {
+        if (_state.value.importing) return@launch
+        _state.value = _state.value.copy(importing = true)
+        try {
+            when (val outcome = withContext(Dispatchers.IO) { embedder.import(title, text) }) {
+                is ChineseEmbedder.EmbedOutcome.Saved -> {
+                    _messages.emit(UiMessage(R.string.desk_import_done, listOf(outcome.placed)))
+                    load(outcome.chapter.id)
+                    onRead()
+                }
+
+                ChineseEmbedder.EmbedOutcome.Empty -> _messages.emit(UiMessage(R.string.desk_import_empty))
+                ChineseEmbedder.EmbedOutcome.TooShort -> _messages.emit(UiMessage(R.string.desk_import_short))
+                ChineseEmbedder.EmbedOutcome.TooLong -> _messages.emit(UiMessage(R.string.desk_import_long))
+                ChineseEmbedder.EmbedOutcome.NoWords -> _messages.emit(UiMessage(R.string.desk_import_nowords))
+                is ChineseEmbedder.EmbedOutcome.Failed -> _messages.emit(UiMessage(R.string.desk_import_fail))
+            }
+        } finally {
+            _state.value = _state.value.copy(importing = false)
+        }
+    }
+
+    /** 整本书导入：解析出来只切节落库，读的时候再嵌词；成功后停在第一节。 */
+    fun importBook(fileName: String, bytes: ByteArray, onRead: () -> Unit = {}) = viewModelScope.launch {
+        if (_state.value.importing) return@launch
+        _state.value = _state.value.copy(importing = true)
+        try {
+            when (val outcome = withContext(Dispatchers.IO) { bookImporter.import(fileName, bytes) }) {
+                is BookImporter.Outcome.Saved -> {
+                    _messages.emit(
+                        UiMessage(R.string.desk_book_done, listOf(outcome.title, outcome.sections)),
+                    )
+                    load(outcome.firstSectionId)
+                    onRead()
+                }
+
+                is BookImporter.Outcome.Failed -> _messages.emit(outcome.failure.toMessage())
+            }
+        } finally {
+            _state.value = _state.value.copy(importing = false)
+        }
+    }
+
+    /** 点开书桌上的一本书：回到上次读到的那一节，没读过就落在第一节。 */
+    fun openBookCard(bookId: Long, onOpened: () -> Unit = {}) = viewModelScope.launch {
+        val book = bookDao.byId(bookId)
+        val remembered = book?.lastSectionId?.takeIf { it != 0L }?.let { chapterDao.byId(it) }
+        render(remembered ?: chapterDao.firstOfBook(bookId) ?: bookmarks.remembered())
+        onOpened()
+    }
+
+    /** 删掉一本导入的书：节与书各删一行，学习记录一条不动。 */
+    fun deleteBooks(ids: List<Long>) = viewModelScope.launch {
+        if (ids.isEmpty()) return@launch
+        val currentBook = _state.value.importBookId
+        ids.forEach { bookId ->
+            chapterDao.deleteByBook(bookId)
+            bookDao.deleteById(bookId)
+        }
+        val next = if (currentBook in ids) {
+            chapterDao.shortStories().firstOrNull()?.id
+                ?: chapterDao.importedStories().firstOrNull()?.id
+                ?: bookDao.cards().firstOrNull()?.lastSectionId?.takeIf { it != 0L }
+        } else {
+            _state.value.chapterId
+        }
+        load(next)
+        _messages.emit(UiMessage(R.string.reader_shorts_deleted, listOf(ids.size)))
+    }
+
+    /** 给这一节嵌上"今天的词"：同一份词集已经嵌过就直接说，不再花一次请求。 */
+    fun embedToday() = viewModelScope.launch {
+        val id = _state.value.chapterId
+        if (id == 0L || _state.value.importing) return@launch
+        _state.value = _state.value.copy(importing = true)
+        try {
+            when (val outcome = withContext(Dispatchers.IO) { embedder.embedSection(id) }) {
+                is ChineseEmbedder.SectionOutcome.Saved -> {
+                    _messages.emit(UiMessage(R.string.desk_embed_ok, listOf(outcome.placed)))
+                    load(id)
+                }
+
+                ChineseEmbedder.SectionOutcome.AlreadyToday ->
+                    _messages.emit(UiMessage(R.string.desk_embed_already))
+
+                ChineseEmbedder.SectionOutcome.NoWords ->
+                    _messages.emit(UiMessage(R.string.desk_import_nowords))
+
+                ChineseEmbedder.SectionOutcome.Empty ->
+                    _messages.emit(UiMessage(R.string.desk_import_empty))
+
+                is ChineseEmbedder.SectionOutcome.Failed ->
+                    _messages.emit(UiMessage(R.string.desk_import_fail))
+            }
+        } finally {
+            _state.value = _state.value.copy(importing = false)
+        }
     }
 
     /** 重写本章：换一批同词的正文，编号与词的复习状态都不动。 */
@@ -139,7 +261,7 @@ class ReaderViewModel(
         _messages.emit(UiMessage(R.string.reader_chapter_deleted, listOf(number)))
     }
 
-    /** 书架上批量删短篇：只有短篇能被选中删除，连载章节要走本章目录逐章删。 */
+    /** 书桌上批量删单篇（短篇与导入的中文小说）：连载章节仍要走本章目录逐章删。 */
     fun deleteShorts(ids: List<Long>) = viewModelScope.launch {
         if (ids.isEmpty()) return@launch
         val current = _state.value.chapterId
@@ -147,18 +269,32 @@ class ReaderViewModel(
             chapterDao.deleteById(it)
             positionDao.clearShortByChapter(it)
         }
-        load(if (current in ids) chapterDao.shortStories().firstOrNull()?.id else current)
+        val next = if (current in ids) {
+            chapterDao.shortStories().firstOrNull()?.id ?: chapterDao.importedStories().firstOrNull()?.id
+        } else {
+            current
+        }
+        load(next)
         _messages.emit(UiMessage(R.string.reader_shorts_deleted, listOf(ids.size)))
     }
 
     fun openChapter(id: Long) = viewModelScope.launch { load(id) }
 
-    /** 换一本书：优先回到这本书上次读到的那一章，没有就读它的最后一章。 */
-    fun switchBook(genre: String) = viewModelScope.launch {
+    /**
+     * 从书桌点开一本连载：优先回到这本书上次读到的那一章，没有就读它的最后一章。
+     * [onOpened] 在阅读位置写好之后才调——先换页再落库，书桌点另一本书会被旧的落点拉回去。
+     */
+    fun openBook(genre: String, onOpened: () -> Unit = {}) = viewModelScope.launch {
         val name = genre.trim().take(MAX_BOOK_NAME)
         if (name.isEmpty()) return@launch
         prefs.genre = name
         render(bookmarks.lastChapterOf(name))
+        onOpened()
+    }
+
+    fun openPiece(id: Long, onOpened: () -> Unit = {}) = viewModelScope.launch {
+        load(id)
+        onOpened()
     }
 
     fun setMode(mode: ReaderMode) {
@@ -322,6 +458,8 @@ class ReaderViewModel(
         if (chapter != null && chapter.kind == KIND_SERIAL) prefs.genre = chapter.genre
         val books = bookmarks.books(prefs.genre)
         val shorts = chapterDao.shortStories()
+        val imports = chapterDao.importedStories()
+        val importBooks = bookDao.cards()
         val articles = corpus.summaries()
         val parsed = chapter?.segmentsJson?.let { ChapterParser.parse(it) }
         if (chapter == null || parsed == null) {
@@ -334,6 +472,8 @@ class ReaderViewModel(
                 books = books,
                 shorts = shorts,
                 articles = articles,
+                imports = imports,
+                importBooks = importBooks,
                 book = prefs.genre,
             )
             return
@@ -344,11 +484,16 @@ class ReaderViewModel(
             .map { it.word.lookup }
             .distinct()
         val bank = ChapterResolver.bankIndex(wordDao.findByWords(lookups))
-        val chapters = if (chapter.kind == KIND_SERIAL) {
-            chapterDao.titlesForGenre(chapter.genre)
-        } else {
-            emptyList()
+        val importBook = chapter.importBookId.takeIf { it != 0L }?.let { bookDao.byId(it) }
+        if (importBook != null) bookDao.setLastSection(importBook.id, chapter.id)
+        val chapters = when {
+            chapter.kind == KIND_SERIAL -> chapterDao.titlesForGenre(chapter.genre)
+            importBook != null -> chapterDao.titlesForBook(importBook.id)
+            else -> emptyList()
         }
+        val embeddedToday = importBook != null &&
+            chapter.renderWordHash.isNotEmpty() &&
+            embedder.todayStamp(chapter.sourceText) == chapter.renderWordHash
         _state.value = _state.value.showing(
             chapter = chapter,
             blocks = ChapterResolver.resolve(parsed, bank),
@@ -357,10 +502,25 @@ class ReaderViewModel(
             books = books,
             shorts = shorts,
             articles = articles,
+            imports = imports,
+            importBooks = importBooks,
+            importBookId = importBook?.id ?: 0,
+            importBookTitle = importBook?.title.orEmpty(),
+            embeddedToday = embeddedToday,
             book = prefs.genre,
         )
         grading.refreshMarks()
     }
+
+    private fun EbookFailure.toMessage(): UiMessage = UiMessage(
+        when (this) {
+            EbookFailure.DRM -> R.string.desk_book_drm
+            EbookFailure.BROKEN -> R.string.desk_book_broken
+            EbookFailure.EMPTY -> R.string.desk_book_empty
+            EbookFailure.TOO_LARGE -> R.string.desk_book_large
+            EbookFailure.UNSUPPORTED -> R.string.desk_book_unsupported
+        },
+    )
 
     private companion object {
         const val MAX_BOOK_NAME = 20

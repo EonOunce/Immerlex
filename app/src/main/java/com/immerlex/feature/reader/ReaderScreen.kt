@@ -4,14 +4,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -26,24 +31,24 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.immerlex.app.R
 import com.immerlex.app.ui.KeyCapture
+import com.immerlex.app.ui.PillChip
 import com.immerlex.app.ui.RootHandledInsets
 import com.immerlex.app.ui.textFor
+import com.immerlex.core.db.KIND_SERIAL
 import com.immerlex.core.fsrs.Rating
 import com.immerlex.core.reader.ReaderWord
 import com.immerlex.core.settings.KeyAction
 import com.immerlex.core.settings.KeyContext
 import com.immerlex.core.settings.KeyMap
 
-/** 阅读页上那几层浮层各自开没开。放在一处，免得六个 rememberSaveable 把页面编排挤没了。 */
+/** 阅读页上那几层浮层各自开没开。放在一处，免得几个 rememberSaveable 把页面编排挤没了。 */
 private class ReaderOverlays {
     var chaptersOpen by mutableStateOf(false)
-    var shelfOpen by mutableStateOf(false)
-    var newBookOpen by mutableStateOf(false)
-    var composerOpen by mutableStateOf(false)
     var rewriteOpen by mutableStateOf(false)
     var deleteTarget by mutableStateOf<Long?>(null)
 }
@@ -53,8 +58,7 @@ fun ReaderScreen(
     vm: ReaderViewModel,
     keyMap: KeyMap,
     onOpenSettings: () -> Unit,
-    onOpenArticle: (Long) -> Unit,
-    onOpenCorpus: () -> Unit,
+    onOpenDesk: () -> Unit,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val widthDp = LocalConfiguration.current.screenWidthDp
@@ -71,27 +75,22 @@ fun ReaderScreen(
         }
     }
 
-    // 书架是同一扇窗里的整页覆盖，键不能再穿透到下面的正文；词卡抽屉与对话框各自成窗，天然收不到。
     val keyHandler: (Int) -> Boolean = { code ->
-        if (overlays.shelfOpen) {
-            false
-        } else {
-            when (keyMap.actionFor(KeyContext.READER, code)) {
-                KeyAction.READER_PREV_WORD -> { vm.stepWord(-1); true }
-                KeyAction.READER_NEXT_WORD -> { vm.stepWord(1); true }
-                KeyAction.READER_OPEN_WORD -> { vm.toggleCard(); true }
-                KeyAction.READER_EASY -> { vm.gradeFromKey(Rating.EASY); true }
-                KeyAction.READER_GOOD -> { vm.gradeFromKey(Rating.GOOD); true }
-                KeyAction.READER_HARD -> { vm.gradeFromKey(Rating.HARD); true }
-                KeyAction.READER_AGAIN -> { vm.gradeFromKey(Rating.AGAIN); true }
-                else -> false
-            }
+        when (keyMap.actionFor(KeyContext.READER, code)) {
+            KeyAction.READER_PREV_WORD -> { vm.stepWord(-1); true }
+            KeyAction.READER_NEXT_WORD -> { vm.stepWord(1); true }
+            KeyAction.READER_OPEN_WORD -> { vm.toggleCard(); true }
+            KeyAction.READER_EASY -> { vm.gradeFromKey(Rating.EASY); true }
+            KeyAction.READER_GOOD -> { vm.gradeFromKey(Rating.GOOD); true }
+            KeyAction.READER_HARD -> { vm.gradeFromKey(Rating.HARD); true }
+            KeyAction.READER_AGAIN -> { vm.gradeFromKey(Rating.AGAIN); true }
+            else -> false
         }
     }
 
     KeyCapture(
         onKey = keyHandler,
-        requestOn = listOf(state.chapterId, state.selected, state.cursor, overlays.shelfOpen),
+        requestOn = listOf(state.chapterId, state.selected, state.cursor),
         modifier = Modifier.fillMaxSize(),
     ) {
         Scaffold(snackbarHost = { SnackbarHost(snackbar) }, contentWindowInsets = RootHandledInsets) { padding ->
@@ -105,8 +104,7 @@ fun ReaderScreen(
                 padding = padding,
                 onOpenSettings = onOpenSettings,
                 onToggleEnglish = { englishOnly = !englishOnly },
-                onOpenArticle = onOpenArticle,
-                onOpenCorpus = onOpenCorpus,
+                onOpenDesk = onOpenDesk,
                 onKey = keyHandler,
             )
         }
@@ -115,7 +113,7 @@ fun ReaderScreen(
     if (!panes.card) {
         state.selected?.let { word -> ReaderWordCard(vm, state, asPane = false, word = word, onKey = keyHandler) }
     }
-    ReaderSheets(overlays, vm, state, onOpenArticle, onOpenCorpus)
+    ReaderSheets(overlays, vm, state)
     ReaderDialogs(overlays, vm, state)
 }
 
@@ -130,8 +128,7 @@ private fun ReaderPanes(
     padding: PaddingValues,
     onOpenSettings: () -> Unit,
     onToggleEnglish: () -> Unit,
-    onOpenArticle: (Long) -> Unit,
-    onOpenCorpus: () -> Unit,
+    onOpenDesk: () -> Unit,
     onKey: (Int) -> Boolean,
 ) {
     Row(modifier = Modifier.fillMaxSize().padding(padding)) {
@@ -143,6 +140,8 @@ private fun ReaderPanes(
                 onPick = vm::openChapter,
                 onDelete = { overlays.deleteTarget = it },
                 onRewrite = { overlays.rewriteOpen = state.chapterId != 0L },
+                actions = state.kind == KIND_SERIAL,
+                title = state.importBookTitle.takeIf { it.isNotBlank() },
             )
         }
         Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -161,21 +160,27 @@ private fun ReaderPanes(
                     recalled = state.recalled,
                     loading = state.loading,
                     hasChapter = state.hasChapter,
-                    isShort = state.isShort,
+                    isPiece = state.isPiece,
+                    progressRes = when {
+                        state.isShort -> R.string.reader_short_progress
+                        state.isPiece -> R.string.reader_import_progress
+                        else -> R.string.reader_progress
+                    },
                     generating = state.generating,
                     englishOnly = englishOnly,
                     chaptersAsSheet = !panes.chapters,
+                    hasDirectory = state.chapters.isNotEmpty(),
                     onSelectMode = vm::setMode,
                     onToggleEnglish = onToggleEnglish,
                     onGenerate = vm::generate,
                     onOpenChapters = { overlays.chaptersOpen = true },
-                    onOpenShelf = {
-                        vm.refreshShelf()
-                        overlays.shelfOpen = true
-                    },
+                    onOpenDesk = onOpenDesk,
                     onRewrite = { overlays.rewriteOpen = state.chapterId != 0L },
                     onDelete = { overlays.deleteTarget = state.chapterId },
                 )
+                if (state.importBookId != 0L && !state.loading && state.hasChapter) {
+                    EmbedTodayBar(state = state, onEmbed = vm::embedToday)
+                }
                 when {
                     state.loading -> CenteredNote(stringResource(R.string.reader_loading))
                     !state.hasChapter -> EmptyChapter(
@@ -203,69 +208,59 @@ private fun ReaderPanes(
     }
 }
 
+/** 整本导入的书：这一节按当天的词嵌一次；同一份词集再点不再问模型。 */
 @Composable
-private fun ReaderSheets(
-    overlays: ReaderOverlays,
-    vm: ReaderViewModel,
-    state: ReaderState,
-    onOpenArticle: (Long) -> Unit,
-    onOpenCorpus: () -> Unit,
-) {
-    if (overlays.chaptersOpen) {
-        ChapterSheet(
-            chapters = state.chapters,
-            currentId = state.chapterId,
-            generating = state.generating,
-            onPick = { id ->
-                overlays.chaptersOpen = false
-                vm.openChapter(id)
-            },
-            onDismiss = { overlays.chaptersOpen = false },
-            onRewrite = {
-                overlays.chaptersOpen = false
-                overlays.rewriteOpen = state.chapterId != 0L
-            },
-            onDelete = { id ->
-                overlays.chaptersOpen = false
-                overlays.deleteTarget = id
-            },
+private fun EmbedTodayBar(state: ReaderState, onEmbed: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PillChip(
+            text = stringResource(
+                when {
+                    state.importing -> R.string.desk_import_busy
+                    state.embeddedToday -> R.string.desk_embed_done
+                    else -> R.string.desk_embed_today
+                },
+            ),
+            onClick = onEmbed,
+            enabled = !state.importing && !state.embeddedToday,
+        )
+        Spacer(Modifier.size(8.dp))
+        Text(
+            state.importBookTitle,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
     }
-    if (overlays.shelfOpen) {
-        ShelfPage(
-            state = state,
-            onSelectBook = vm::switchBook,
-            onOpenShort = vm::openChapter,
-            onNewBook = { overlays.newBookOpen = true },
-            onWriteShort = { overlays.composerOpen = true },
-            onOpenArticle = onOpenArticle,
-            onOpenCorpus = onOpenCorpus,
-            onRequestDeleteShorts = { ids ->
-                overlays.shelfOpen = false
-                vm.deleteShorts(ids)
-            },
-            onBack = { overlays.shelfOpen = false },
-        )
-    }
-    if (overlays.newBookOpen) {
-        NewBookDialog(
-            onDismiss = { overlays.newBookOpen = false },
-            onCreate = { name ->
-                overlays.newBookOpen = false
-                vm.switchBook(name)
-            },
-        )
-    }
-    if (overlays.composerOpen) {
-        ShortComposer(
-            onDismiss = { overlays.composerOpen = false },
-            onWrite = { plan ->
-                overlays.composerOpen = false
-                overlays.shelfOpen = false
-                vm.generateShort(plan)
-            },
-        )
-    }
+}
+
+@Composable
+private fun ReaderSheets(overlays: ReaderOverlays, vm: ReaderViewModel, state: ReaderState) {
+    if (!overlays.chaptersOpen) return
+    ChapterSheet(
+        chapters = state.chapters,
+        currentId = state.chapterId,
+        generating = state.generating,
+        actions = state.kind == KIND_SERIAL,
+        title = state.importBookTitle.takeIf { it.isNotBlank() },
+        onPick = { id ->
+            overlays.chaptersOpen = false
+            vm.openChapter(id)
+        },
+        onDismiss = { overlays.chaptersOpen = false },
+        onRewrite = {
+            overlays.chaptersOpen = false
+            overlays.rewriteOpen = state.chapterId != 0L
+        },
+        onDelete = { id ->
+            overlays.chaptersOpen = false
+            overlays.deleteTarget = id
+        },
+    )
 }
 
 @Composable

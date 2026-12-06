@@ -39,16 +39,40 @@ data class ChapterEntity(
     val createdAtSec: Long,
     val segmentsJson: String,
     val summary: String = "",
-    /** [KIND_SERIAL] = 连载里的一章，[KIND_SHORT] = 单篇自足的短篇。 */
+    /** [KIND_SERIAL] = 连载里的一章，[KIND_SHORT] = 单篇自足的短篇，[KIND_IMPORTED] = 导入的中文小说。 */
     @ColumnInfo(defaultValue = KIND_SERIAL) val kind: String = KIND_SERIAL,
     /** 短篇：用户自己写的腔调。空 = 用 [genre] 里那个预设。 */
     @ColumnInfo(defaultValue = "") val toneText: String = "",
     /** 短篇：用户说这篇想写什么。空 = 由模型自己定。 */
     @ColumnInfo(defaultValue = "") val idea: String = "",
+    /** 中文小说导入：这一章的中文原文（AI 只是往里挑插入点，原文一字不动）。生成章节恒为空串。 */
+    @ColumnInfo(defaultValue = "") val sourceText: String = "",
+    /** 整本书导入时这一节属于哪本书（[ImportBookEntity.id]）；0 = 不是书、或旧的一次性导入。 */
+    @ColumnInfo(defaultValue = "0") val importBookId: Long = 0,
+    /** 这一节的正文是按哪一份"当天词集"嵌的（词 id 与新旧状态拼成）；空 = 还没嵌过。 */
+    @ColumnInfo(defaultValue = "") val renderWordHash: String = "",
 )
 
 const val KIND_SERIAL = "serial"
 const val KIND_SHORT = "short"
+
+/** 自己导入的中文小说：原文在 [ChapterEntity.sourceText] 里一字不改，正文里只按句子边界插了英文词。 */
+const val KIND_IMPORTED = "imported"
+
+/**
+ * 整本书导入（v25）：EPUB / TXT / AZW3 解析后按节切，节本身是一行 `chapters`。
+ * 书这一行只留书名、来源格式与"上次读到哪一节"——节数、导入时间都能从 chapters 现读。
+ */
+@Entity(tableName = "import_book")
+data class ImportBookEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    /** txt / epub / azw3，只作展示与排查用。 */
+    val format: String,
+    val createdAtSec: Long,
+    /** 上次读到的那一节（chapter.id）；0 = 还没读过。 */
+    val lastSectionId: Long = 0,
+)
 
 /**
  * 书架记住的阅读位置。key 是书架条目：连载书用 `book:<题材>`（一本一行），

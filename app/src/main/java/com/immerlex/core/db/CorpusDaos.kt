@@ -19,6 +19,12 @@ interface CorpusArticleDao {
     @Query("SELECT * FROM corpus_article WHERE id = :id LIMIT 1")
     suspend fun byId(id: Long): CorpusArticleEntity?
 
+    @Query("UPDATE `corpus_article` SET `lastReadSentenceId` = :sentenceId WHERE `id` = :articleId")
+    suspend fun updateLastRead(articleId: Long, sentenceId: Long)
+
+    @Query("SELECT `lastReadSentenceId` FROM `corpus_article` WHERE `id` = :id")
+    suspend fun lastReadSentenceId(id: Long): Long?
+
     /** 语料管理页：一次把句子数也数出来，不按文章逐条再查一遍。 */
     @Query(
         "SELECT a.`id` AS `id`, a.`title` AS `title`, a.`source` AS `source`, a.`url` AS `url`, " +
@@ -94,6 +100,39 @@ interface CorpusSentenceDao {
     )
     suspend fun markParagraphRead(articleId: Long, paragraph: Int, nowSec: Long)
 
+    /** 这一段里还没被读过的句子，按原文顺序；阅读统计只给这几句记当天的量。 */
+    @Query(
+        "SELECT `id` FROM `corpus_sentence` " +
+            "WHERE `articleId` = :articleId AND `paragraph` = :paragraph AND `readAtSec` IS NULL ORDER BY `seq`",
+    )
+    suspend fun unreadInParagraph(articleId: Long, paragraph: Int): List<Long>
+
+    @Query(
+        "SELECT `id` FROM `corpus_sentence` WHERE `articleId` = :articleId AND `paragraph` = :paragraph " +
+            "ORDER BY `seq` DESC LIMIT 1",
+    )
+    suspend fun lastIdInParagraph(articleId: Long, paragraph: Int): Long?
+
+    @Query("SELECT `id` FROM `corpus_sentence` WHERE `articleId` = :articleId AND `readAtSec` IS NULL ORDER BY `seq`")
+    suspend fun unreadInArticle(articleId: Long): List<Long>
+
+    @Query("UPDATE `corpus_sentence` SET `readAtSec` = :nowSec WHERE `articleId` = :articleId AND `readAtSec` IS NULL")
+    suspend fun markArticleRead(articleId: Long, nowSec: Long)
+
+    @Query("SELECT `id` FROM `corpus_sentence` WHERE `articleId` = :articleId ORDER BY `seq` DESC LIMIT 1")
+    suspend fun lastSentenceId(articleId: Long): Long?
+
+    @Query("SELECT `id` AS `sentenceId`, `tokenCount` AS `words` FROM `corpus_sentence` WHERE `id` IN (:ids)")
+    suspend fun wordsOf(ids: List<Long>): List<CorpusSentenceWordRow>
+
+    /** 读过至少一句的文章数——统计页的「阅读篇数」，与"导入过几篇"不是一回事。 */
+    @Query("SELECT COUNT(DISTINCT `articleId`) FROM `corpus_sentence` WHERE `readAtSec` IS NOT NULL")
+    suspend fun readArticleCount(): Int
+
+    /** 读过那些句子的词数合计——统计页的「阅读词数」。重复读同一句只算一次。 */
+    @Query("SELECT COALESCE(SUM(`tokenCount`), 0) FROM `corpus_sentence` WHERE `readAtSec` IS NOT NULL")
+    suspend fun readWordCount(): Int
+
     /**
      * 原文页的一页：按段落分好的一组句子，带着各自的译文（没译过是 null）。
      * `LEFT JOIN` 而不是两次查询——翻整篇时一次读完，界面上不出现"半句有译文"的中间态。
@@ -140,6 +179,31 @@ data class CorpusSentenceLineRow(
     val readAtSec: Long?,
     val zh: String?,
 )
+
+/** [CorpusSentenceDao.wordsOf] 的一行：这一句几个词。 */
+data class CorpusSentenceWordRow(val sentenceId: Long, val words: Int)
+
+@Dao
+interface CorpusReadDayDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAll(entities: List<CorpusReadDayEntity>)
+
+    /** 从 [fromDay] 起的每日阅读量，只返回有记录的日子；没读过的日子由调用方补 0。 */
+    @Query(
+        "SELECT `epochDay` AS `epochDay`, SUM(`words`) AS `words` FROM `corpus_read_day` " +
+            "WHERE `epochDay` >= :fromDay GROUP BY `epochDay` ORDER BY `epochDay`",
+    )
+    suspend fun dailySince(fromDay: Long): List<CorpusReadDayRow>
+
+    @Query("SELECT COALESCE(SUM(`words`), 0) FROM `corpus_read_day`")
+    suspend fun totalWords(): Int
+
+    @Query("SELECT COUNT(*) FROM `corpus_read_day`")
+    suspend fun count(): Int
+}
+
+/** [CorpusReadDayDao.dailySince] 的一行：某一天读了几个词。 */
+data class CorpusReadDayRow(val epochDay: Long, val words: Int)
 
 @Dao
 interface CorpusTokenDao {

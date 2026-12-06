@@ -31,6 +31,8 @@ data class CorpusArticleEntity(
     val importedAtSec: Long,
     @ColumnInfo(defaultValue = "") val licenseNote: String = "",
     val contentHash: String,
+    /** 上一次读到的那一句；0 = 还没读过。原文页靠它回到上次的位置。 */
+    @ColumnInfo(defaultValue = "0") val lastReadSentenceId: Long = 0,
 )
 
 @Entity(
@@ -170,4 +172,20 @@ data class CorpusTranslationEntity(
     @PrimaryKey val sentenceId: Long,
     val zh: String,
     val createdAtSec: Long,
+)
+
+/**
+ * 原文页每天读到过哪几句、共几个词（v24）。`readAtSec` 只写第一次，所以"每天读了多少"
+ * 从那一列推不出来，得按段落读到的当天单独记一行。
+ *
+ * 一行一句、主键 (day, sentence)，同一句在同一天被重读不会重复累加；不进同步指纹。
+ */
+@Entity(
+    tableName = "corpus_read_day",
+    primaryKeys = ["epochDay", "sentenceId"],
+)
+data class CorpusReadDayEntity(
+    val epochDay: Long,
+    val sentenceId: Long,
+    val words: Int,
 )

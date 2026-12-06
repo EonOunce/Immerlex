@@ -3,45 +3,48 @@ package com.immerlex.app
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NavType
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import com.immerlex.app.ui.AppBottomBar
 import com.immerlex.app.ui.ImmerlexTheme
 import com.immerlex.app.ui.NavSlot
 import com.immerlex.core.quiz.QuizMode
 import com.immerlex.feature.home.HomeScreen
 import com.immerlex.feature.home.HomeViewModel
+import com.immerlex.feature.insight.InsightScreen
+import com.immerlex.feature.insight.InsightViewModel
+import com.immerlex.feature.me.MeScreen
+import com.immerlex.feature.me.MeViewModel
 import com.immerlex.feature.quiz.MatchScreen
 import com.immerlex.feature.quiz.MatchViewModel
 import com.immerlex.feature.quiz.QuizScreen
 import com.immerlex.feature.quiz.QuizViewModel
-import com.immerlex.feature.roommate.RoommateScreen
-import com.immerlex.feature.roommate.RoommateViewModel
-import com.immerlex.feature.wordbank.WordBankRepository
-import com.immerlex.feature.wordbank.WordBankScreen
+import com.immerlex.feature.reader.DeskScreen
 import com.immerlex.feature.reader.ReaderScreen
 import com.immerlex.feature.reader.ReaderViewModel
+import com.immerlex.feature.roommate.RoommateScreen
+import com.immerlex.feature.roommate.RoommateViewModel
 import com.immerlex.feature.sentence.ArticleScreen
 import com.immerlex.feature.sentence.ArticleViewModel
 import com.immerlex.feature.sentence.CorpusScreen
@@ -60,8 +63,15 @@ import com.immerlex.feature.stats.StatsScreen
 import com.immerlex.feature.stats.StatsViewModel
 import com.immerlex.feature.tricky.TrickyScreen
 import com.immerlex.feature.tricky.TrickyViewModel
+import com.immerlex.feature.wordbank.WordBankRepository
+import com.immerlex.feature.wordbank.WordBankScreen
 import com.immerlex.feature.wordbank.WordBankViewModel
 
+private const val ROUTE_READER = "reader"
+private const val ROUTE_INSIGHT = "insight"
+private const val ROUTE_STATS = "stats"
+private const val ROUTE_BANK = "bank"
+private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_ABOUT = "about"
 private const val ROUTE_BIBLE = "bible"
 private const val ROUTE_ROOM = "room"
@@ -76,6 +86,25 @@ private const val ROUTE_SENTENCE = "sentence"
 private fun quizRoute(mode: QuizMode): String = "quiz/${mode.name}"
 
 private fun articleRoute(articleId: Long): String = "article/$articleId"
+
+// 子页跟着它所属的那一格亮：读的与外刊归书桌，战绩 / 统计 / 词库 / 设置归我的。
+private val DESK_ROUTES = setOf(ROUTE_READER, ROUTE_ARTICLE, ROUTE_CORPUS)
+private val ME_ROUTES = setOf(
+    ROUTE_STATS,
+    ROUTE_INSIGHT,
+    ROUTE_BANK,
+    ROUTE_SETTINGS,
+    ROUTE_ABOUT,
+    ROUTE_BIBLE,
+    ROUTE_KEYBOARD,
+    ROUTE_TRICKY,
+)
+
+private fun sectionOf(route: String?): String? = when {
+    route in DESK_ROUTES -> Destinations.DESK.route
+    route in ME_ROUTES -> Destinations.ME.route
+    else -> route
+}
 
 @Composable
 fun ImmerlexRoot() {
@@ -133,6 +162,9 @@ fun ImmerlexRoot() {
                 boundary = container.dayBoundary,
                 lookup = container.wordLookup,
                 corpus = container.corpusRepository,
+                embedder = container.chineseEmbedder,
+                bookDao = container.db.importBookDao(),
+                bookImporter = container.bookImporter,
             )
         }
         initializer {
@@ -174,10 +206,18 @@ fun ImmerlexRoot() {
             KeyboardViewModel(container.prefs)
         }
         initializer {
-            StatsViewModel(
-                stats = container.statsService,
+            StatsViewModel(stats = container.statsService)
+        }
+        initializer {
+            InsightViewModel(
+                dailyLoop = container.dailyLoopService,
                 runs = container.quizRunStore,
+                corpus = container.corpusRepository,
+                wordDao = container.db.wordDao(),
             )
+        }
+        initializer {
+            MeViewModel(container.db.wordDao(), container.backupService)
         }
         initializer {
             CorpusViewModel(
@@ -198,6 +238,9 @@ fun ImmerlexRoot() {
             ArticleViewModel(
                 repo = container.corpusRepository,
                 translate = container.corpusTranslateService,
+                lookup = container.wordLookup,
+                dictionary = container.dictionary,
+                wordDao = container.db.wordDao(),
             )
         }
     }
@@ -205,12 +248,15 @@ fun ImmerlexRoot() {
     val appearance by container.prefs.appearance.collectAsStateWithLifecycle()
     val keyMap by container.prefs.keyBindings.collectAsStateWithLifecycle()
 
+    // 书桌与阅读页是同一份会话：在书桌上点开一本，进阅读页直接就在那里，不必再读一遍库。
+    val readerVm: ReaderViewModel = viewModel(factory = appViewModelFactory)
+
     ImmerlexTheme(appearance) {
         val navController = rememberNavController()
         val backStack by navController.currentBackStackEntryAsState()
         val currentRoute = backStack?.destination?.route
 
-        // 今日页的"开始今日阅读"和底栏走的是同一套换栏逻辑，否则两处会一个存状态一个不存。
+        // 首页的"开始今日阅读"和底栏走的是同一套换栏逻辑，否则两处会一个存状态一个不存。
         // 不存也不还原状态：一还原就会把舍友页、易混词页这类挂在某栏上面的子页一起带回来，
         // 点主页却回到子页。各页的数据本来就从库里现读，换栏时没什么可丢的。
         val goToTab: (String) -> Unit = { route ->
@@ -222,13 +268,16 @@ fun ImmerlexRoot() {
 
         // 测验、连连看、长难句都是一段要连着做完的事：底栏一露出来，切走就等于把这一组丢在身后，
         // 回来还得重新找入口。它们各有返回键，那里才是离开的路。
+        // 外刊原文页另算：它要读长文，往下滑时由那一页自己把底栏收起来，回滑再放回去。
+        var articleBarHidden by remember { mutableStateOf(false) }
         val showBottomBar =
-            currentRoute != ROUTE_QUIZ && currentRoute != ROUTE_MATCH && currentRoute != ROUTE_SENTENCE
+            currentRoute != ROUTE_QUIZ && currentRoute != ROUTE_MATCH && currentRoute != ROUTE_SENTENCE &&
+                !(currentRoute == ROUTE_ARTICLE && articleBarHidden)
         Scaffold(bottomBar = {
             if (showBottomBar) {
                 AppBottomBar(
                     slots = Destinations.entries.map { NavSlot(it.route, it.labelRes, it.icon) },
-                    currentRoute = currentRoute,
+                    currentRoute = sectionOf(currentRoute),
                     onSelect = { slot -> goToTab(slot.route) },
                 )
             }
@@ -242,7 +291,7 @@ fun ImmerlexRoot() {
                     val vm: HomeViewModel = viewModel(factory = appViewModelFactory)
                     HomeScreen(
                         vm,
-                        onStartReading = { goToTab(Destinations.READER.route) },
+                        onStartReading = { goToTab(Destinations.DESK.route) },
                         onStartQuiz = {
                             navController.navigate(quizRoute(QuizMode.DUE)) { launchSingleTop = true }
                         },
@@ -266,20 +315,10 @@ fun ImmerlexRoot() {
                         },
                     )
                 }
-                composable(Destinations.BANK.route) {
-                    val vm: WordBankViewModel = viewModel(factory = appViewModelFactory)
-                    WordBankScreen(vm, onOpenTricky = {
-                        navController.navigate(ROUTE_TRICKY) { launchSingleTop = true }
-                    })
-                }
-                composable(Destinations.READER.route) {
-                    val vm: ReaderViewModel = viewModel(factory = appViewModelFactory)
-                    ReaderScreen(
-                        vm,
-                        keyMap,
-                        onOpenSettings = {
-                            navController.navigate(Destinations.SETTINGS.route) { launchSingleTop = true }
-                        },
+                composable(Destinations.DESK.route) {
+                    DeskScreen(
+                        vm = readerVm,
+                        onRead = { navController.navigate(ROUTE_READER) { launchSingleTop = true } },
                         onOpenArticle = { id ->
                             navController.navigate(articleRoute(id)) { launchSingleTop = true }
                         },
@@ -288,7 +327,35 @@ fun ImmerlexRoot() {
                         },
                     )
                 }
-                composable(Destinations.STATS.route) {
+                composable(ROUTE_READER) {
+                    ReaderScreen(
+                        readerVm,
+                        keyMap,
+                        onOpenSettings = {
+                            navController.navigate(ROUTE_SETTINGS) { launchSingleTop = true }
+                        },
+                        onOpenDesk = { goToTab(Destinations.DESK.route) },
+                    )
+                }
+                composable(Destinations.ME.route) {
+                    val vm: MeViewModel = viewModel(factory = appViewModelFactory)
+                    MeScreen(
+                        vm,
+                        onOpenStats = {
+                            navController.navigate(ROUTE_STATS) { launchSingleTop = true }
+                        },
+                        onOpenInsight = {
+                            navController.navigate(ROUTE_INSIGHT) { launchSingleTop = true }
+                        },
+                        onOpenBank = {
+                            navController.navigate(ROUTE_BANK) { launchSingleTop = true }
+                        },
+                        onOpenSettings = {
+                            navController.navigate(ROUTE_SETTINGS) { launchSingleTop = true }
+                        },
+                    )
+                }
+                composable(ROUTE_STATS) {
                     val vm: StatsViewModel = viewModel(factory = appViewModelFactory)
                     StatsScreen(
                         vm,
@@ -297,7 +364,17 @@ fun ImmerlexRoot() {
                         },
                     )
                 }
-                composable(Destinations.SETTINGS.route) {
+                composable(ROUTE_INSIGHT) {
+                    val vm: InsightViewModel = viewModel(factory = appViewModelFactory)
+                    InsightScreen(vm)
+                }
+                composable(ROUTE_BANK) {
+                    val vm: WordBankViewModel = viewModel(factory = appViewModelFactory)
+                    WordBankScreen(vm, onOpenTricky = {
+                        navController.navigate(ROUTE_TRICKY) { launchSingleTop = true }
+                    })
+                }
+                composable(ROUTE_SETTINGS) {
                     val vm: SettingsViewModel = viewModel(factory = appViewModelFactory)
                     val material: MaterialViewModel = viewModel(factory = appViewModelFactory)
                     val corpus: CorpusViewModel = viewModel(factory = appViewModelFactory)
@@ -356,7 +433,11 @@ fun ImmerlexRoot() {
                     val articleId = entry.arguments?.getLong("articleId") ?: 0L
                     val vm: ArticleViewModel = viewModel(factory = appViewModelFactory)
                     LaunchedEffect(articleId) { vm.open(articleId) }
-                    ArticleScreen(vm, onBack = { navController.popBackStack() })
+                    ArticleScreen(
+                        vm,
+                        onBack = { navController.popBackStack() },
+                        onBarVisibility = { visible -> articleBarHidden = !visible },
+                    )
                 }
                 composable(ROUTE_SENTENCE) {
                     val vm: SentenceViewModel = viewModel(factory = appViewModelFactory)
@@ -375,10 +456,7 @@ private enum class Destinations(
     val labelRes: Int,
     val icon: androidx.compose.ui.graphics.vector.ImageVector,
 ) {
-    // 底栏按这个顺序摆：中间一格（HOME）画成抬起的主色圆，左右各两格。
-    BANK("bank", R.string.tab_bank, Icons.AutoMirrored.Filled.List),
-    READER("reader", R.string.tab_reader, Icons.Filled.Create),
     HOME("home", R.string.tab_home, Icons.Filled.Home),
-    STATS("stats", R.string.tab_stats, Icons.Filled.Star),
-    SETTINGS("settings", R.string.tab_settings, Icons.Filled.Settings),
+    DESK("desk", R.string.tab_desk, Icons.Filled.Create),
+    ME("me", R.string.tab_me, Icons.Filled.Person),
 }

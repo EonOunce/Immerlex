@@ -9,6 +9,10 @@ import com.immerlex.core.corpus.CorpusLine
 import com.immerlex.core.corpus.CorpusRepository
 import com.immerlex.core.corpus.CorpusTranslateService
 import com.immerlex.core.corpus.TranslateOutcome
+import com.immerlex.core.db.WordDao
+import com.immerlex.core.dict.EcdictDictionary
+import com.immerlex.core.material.LookupResult
+import com.immerlex.core.material.WordLookup
 import java.time.Instant
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,11 +30,16 @@ data class ArticleState(
     val article: CorpusArticleRead? = null,
     val revealed: Set<Long> = emptySet(),
     val translating: Boolean = false,
+    val lookup: LookupResult? = null,
+    /** 行内浅释：词面（小写）→ 最常用义；只收大纲之外、也不常用的词。 */
+    val glosses: Map<String, String> = emptyMap(),
 ) {
     val lines: List<CorpusLine> get() = article?.paragraphs.orEmpty().flatMap { it.lines }
     val sentenceCount: Int get() = article?.sentenceCount ?: 0
     val translated: Int get() = article?.translated ?: 0
     val allTranslated: Boolean get() = sentenceCount > 0 && translated >= sentenceCount
+    /** 整篇每一句都读过（滑到了底或点过「读完了」）。 */
+    val finished: Boolean get() = lines.isNotEmpty() && lines.all { it.read }
 }
 
 /**
@@ -42,6 +51,9 @@ data class ArticleState(
 class ArticleViewModel(
     private val repo: CorpusRepository,
     private val translate: CorpusTranslateService,
+    private val lookup: WordLookup,
+    private val dictionary: EcdictDictionary,
+    private val wordDao: WordDao,
 ) : ViewModel() {
 
     private var articleId: Long = 0L
@@ -58,8 +70,45 @@ class ArticleViewModel(
         _state.value = ArticleState(phase = ArticlePhase.LOADING)
         viewModelScope.launch {
             val read = repo.read(id)
-            _state.value = if (read == null) ArticleState(phase = ArticlePhase.MISSING)
-            else ArticleState(phase = ArticlePhase.READY, article = read)
+            if (read == null) {
+                _state.value = ArticleState(phase = ArticlePhase.MISSING)
+                return@launch
+            }
+            _state.value = ArticleState(phase = ArticlePhase.READY, article = read)
+            val glosses = glossesOf(read)
+            if (articleId == id) _state.update { it.copy(glosses = glosses) }
+        }
+    }
+
+    /** 行内浅释：不在词库、也不在大纲 / 常用表里的词才给；每个词只问一次词典。 */
+    private suspend fun glossesOf(article: CorpusArticleRead): Map<String, String> {
+        val text = article.paragraphs.joinToString("\n") { p -> p.lines.joinToString("\n") { it.text } }
+        val tokens = TOKEN.findAll(text).map { it.value.lowercase() }.distinct().toList()
+        if (tokens.isEmpty()) return emptyMap()
+        val bank = wordDao.allWords().map { it.word.lowercase() }.toSet()
+        val out = HashMap<String, String>()
+        for (token in tokens) {
+            if (token.length < 3 || token in bank) continue
+            // 词条本身在词典里就只认它自己：later 存在的词条是常用词，不能拿 "lat"（拉特，货币）来顶。
+            val sense = if (dictionary.knows(token)) {
+                dictionary.glossSense(token)
+            } else {
+                lookup.candidatesOf(token).drop(1)
+                    .firstOrNull { dictionary.knows(it) }
+                    ?.let { dictionary.glossSense(it) }
+            } ?: continue
+            out[token] = sense
+        }
+        return out
+    }
+
+    /** 「读完了」：整篇一次记成读过（没读过的句子才进当天的阅读量），练习池立刻能选到。 */
+    fun finishReading() {
+        val id = articleId
+        viewModelScope.launch {
+            repo.markArticleRead(id, Instant.now())
+            reload()
+            _messages.emit(UiMessage(R.string.article_finished))
         }
     }
 
@@ -82,6 +131,20 @@ class ArticleViewModel(
         _state.update {
             it.copy(revealed = if (sentenceId in it.revealed) it.revealed - sentenceId else it.revealed + sentenceId)
         }
+    }
+
+    /** 点中一句里的某个字符：认识的短语就整条查，认不出就查那个词。 */
+    fun lookupAt(text: String, offset: Int) {
+        val id = articleId
+        viewModelScope.launch {
+            val query = lookup.phraseAt(text, offset) ?: return@launch
+            val result = lookup.lookup(query)
+            if (articleId == id) _state.update { it.copy(lookup = result) }
+        }
+    }
+
+    fun closeLookup() {
+        _state.update { it.copy(lookup = null) }
     }
 
     fun translateAll() {
@@ -113,6 +176,8 @@ class ArticleViewModel(
         _state.update { it.copy(article = read) }
     }
 }
+
+private val TOKEN = Regex("[A-Za-z][A-Za-z'-]*")
 
 private fun CorpusArticleRead.withRead(paragraph: Int): CorpusArticleRead = copy(
     paragraphs = paragraphs.map { p ->

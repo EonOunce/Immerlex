@@ -13,7 +13,6 @@ import com.immerlex.core.roommate.RoommateService
 import com.immerlex.core.schedule.DailyLoopService
 import com.immerlex.core.schedule.HeatDay
 import com.immerlex.core.schedule.ScheduleService
-import com.immerlex.core.schedule.TrendDay
 import com.immerlex.core.settings.Accent
 import com.immerlex.core.settings.AppPreferences
 import java.time.Instant
@@ -37,7 +36,6 @@ data class HomeState(
     val hasChapter: Boolean = false,
     val chapterNumber: Int = 0,
     val heat: List<HeatDay> = emptyList(),
-    val trend: List<TrendDay> = emptyList(),
     /** 今日碰过的词面：分享卡上的数字和词墙都出自这三份，不另算一套。 */
     val learnedToday: List<String> = emptyList(),
     val recalledToday: List<String> = emptyList(),
@@ -120,7 +118,6 @@ class HomeViewModel(
             hasChapter = latest != null,
             chapterNumber = latest?.number ?: 0,
             heat = dailyLoop.heatGrid(now),
-            trend = dailyLoop.trend(now),
             learnedToday = tally.learned,
             recalledToday = tally.recalled,
             quizzedToday = tally.quizzed,

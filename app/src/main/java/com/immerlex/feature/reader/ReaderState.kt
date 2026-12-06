@@ -2,6 +2,8 @@ package com.immerlex.feature.reader
 
 import com.immerlex.core.db.ChapterEntity
 import com.immerlex.core.db.ChapterOption
+import com.immerlex.core.db.ImportBookCard
+import com.immerlex.core.db.ImportedRow
 import com.immerlex.core.db.KIND_SERIAL
 import com.immerlex.core.db.KIND_SHORT
 import com.immerlex.core.db.ShortRow
@@ -41,6 +43,16 @@ data class ReaderState(
     val book: String = "",
     val books: List<BookOption> = emptyList(),
     val shorts: List<ShortRow> = emptyList(),
+    /** 书桌上导入的中文小说；正文在章节表里，这里只留标题与导入时间。 */
+    val imports: List<ImportedRow> = emptyList(),
+    /** 书桌上整本导入的书（TXT / EPUB / AZW3）：书名、格式、节数。 */
+    val importBooks: List<ImportBookCard> = emptyList(),
+    /** 正在读的这一节属于哪本书；0 = 不是整本导入的书。 */
+    val importBookId: Long = 0,
+    /** 这本书的书名（顶栏与目录用）；不是书时为空。 */
+    val importBookTitle: String = "",
+    /** 这一节已经按今天的词集嵌过了（读的按钮显示「已嵌入今天的词」）。 */
+    val embeddedToday: Boolean = false,
     /** 书架「外刊」那一组；打开书架那一刻现读一次，正文渲染不看它。 */
     val articles: List<CorpusArticleSummary> = emptyList(),
     val blocks: List<List<ReaderSegment>> = emptyList(),
@@ -66,9 +78,14 @@ data class ReaderState(
     val learned: Int = 0,
     val recalled: Int = 0,
     val generating: Boolean = false,
+    /** 正在把导入的中文原文嵌成一篇（问模型挑插入点可能要几十秒）。 */
+    val importing: Boolean = false,
 ) {
     val wordCount: Int get() = blocks.flatten().count { it is ReaderSegment.Word }
     val isShort: Boolean get() = kind == KIND_SHORT
+
+    /** 短篇与导入的中文小说都是"单篇"，没有连载的章号与题材可写。 */
+    val isPiece: Boolean get() = kind != KIND_SERIAL
 
     /** 正文里的词按出现顺序排成一串，键盘上下键与正文下划线都按这个序号走。 */
     val words: List<ReaderWord>
@@ -88,6 +105,11 @@ internal fun ReaderState.showing(
     shorts: List<ShortRow>,
     articles: List<CorpusArticleSummary>,
     book: String,
+    imports: List<ImportedRow> = emptyList(),
+    importBooks: List<ImportBookCard> = emptyList(),
+    importBookId: Long = 0,
+    importBookTitle: String = "",
+    embeddedToday: Boolean = false,
 ): ReaderState = copy(
     loading = false,
     hasChapter = chapter != null,
@@ -95,11 +117,16 @@ internal fun ReaderState.showing(
     title = chapter?.title.orEmpty(),
     number = chapter?.number ?: 0,
     kind = chapter?.kind ?: KIND_SERIAL,
-    // 短篇没有"书"：读它的时候 prefs.genre 还指着上一本连载（那是「写下一章」该续的那本），
-    // 直接递给界面就会让短篇顶栏挂上别的书的题材。
-    book = if (chapter?.kind == KIND_SHORT) "" else book,
+    // 短篇与导入的小说没有"书"：读它的时候 prefs.genre 还指着上一本连载（那是「写下一章」该续的那本），
+    // 直接递给界面就会让顶栏挂上别的书的题材。
+    book = if (chapter != null && chapter.kind != KIND_SERIAL) "" else book,
     books = books,
     shorts = shorts,
+    imports = imports,
+    importBooks = importBooks,
+    importBookId = importBookId,
+    importBookTitle = importBookTitle,
+    embeddedToday = embeddedToday,
     articles = articles,
     chapters = chapters,
     blocks = blocks,

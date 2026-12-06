@@ -1,4 +1,4 @@
-package com.immerlex.feature.home
+package com.immerlex.feature.insight
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -18,7 +18,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -27,15 +29,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.immerlex.app.R
+import com.immerlex.app.ui.ImmerlexColors
 import com.immerlex.app.ui.LocalAccent
 import com.immerlex.core.schedule.HeatDay
 import com.immerlex.core.schedule.TrendDay
 
-/**
- * 今日页唯一的一张"近况"卡。上面 13 张竖纸条是热力图（一条一周，周一在上往下排），
- * 下面那条平滑线是近 30 天——纸条回答"哪几天动过手"，线只回答"这一段整体在往上还是在往下"。
- * 两件事说的是同一批日子，所以并成一张卡，不再上下各摆一张。
- */
+/** 统计页的"近况"卡：13 张竖纸条是热力图，下面那条平滑线是近 30 天。 */
 @Composable
 internal fun RecentCard(days: List<HeatDay>, trend: List<TrendDay>) {
     val accent = LocalAccent.current
@@ -48,7 +47,7 @@ internal fun RecentCard(days: List<HeatDay>, trend: List<TrendDay>) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(
-                stringResource(R.string.home_recent_title),
+                stringResource(R.string.insight_recent_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
@@ -58,7 +57,76 @@ internal fun RecentCard(days: List<HeatDay>, trend: List<TrendDay>) {
     }
 }
 
-/** 一条纸条一周：7 格从上往下是周一到周日，纸条之间的缝比格子之间的缝大，好数出今天在第几张。 */
+/**
+ * 每日英文阅读量：最近 30 天一天一根柱，右端那根是今天。
+ * 一根都没有的时候整块换成一句话，不画一排空柱让人以为图坏了。
+ */
+@Composable
+internal fun DailyReadingCard(bars: List<Int>, todayWords: Int) {
+    val accent = LocalAccent.current
+    Card(
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.Bottom) {
+                Text(
+                    stringResource(R.string.insight_daily_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    stringResource(R.string.insight_today_read, todayWords),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = ImmerlexColors.Meta,
+                )
+            }
+            if (bars.none { it > 0 }) {
+                Text(
+                    stringResource(R.string.insight_daily_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ImmerlexColors.Meta,
+                )
+            } else {
+                DailyBars(bars = bars, accent = accent, modifier = Modifier.fillMaxWidth().height(76.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun DailyBars(bars: List<Int>, accent: Color, modifier: Modifier = Modifier) {
+    val emptyColor = MaterialTheme.colorScheme.surfaceVariant
+    Canvas(modifier) {
+        if (bars.isEmpty()) return@Canvas
+        val max = bars.max()
+        val gap = 3.dp.toPx()
+        val slot = size.width / bars.size
+        val width = (slot - gap).coerceAtLeast(1f)
+        val radius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+        bars.forEachIndexed { index, words ->
+            // 没读的那天留一条矮底线，好数出这 30 天是哪些天读了。
+            val ratio = if (words == 0 || max == 0) 0f else words.toFloat() / max
+            val barHeight = (size.height * ratio).coerceAtLeast(if (words == 0) 2.dp.toPx() else 4.dp.toPx())
+            val color = when {
+                words == 0 -> emptyColor
+                index == bars.lastIndex -> accent
+                else -> accent.copy(alpha = 0.55f)
+            }
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(index * slot + gap / 2f, size.height - barHeight),
+                size = Size(width, barHeight),
+                cornerRadius = radius,
+            )
+        }
+    }
+}
+
 @Composable
 private fun HeatStrips(days: List<HeatDay>, accent: Color, modifier: Modifier = Modifier) {
     val empty = MaterialTheme.colorScheme.surfaceVariant
@@ -72,7 +140,6 @@ private fun HeatStrips(days: List<HeatDay>, accent: Color, modifier: Modifier = 
                     val color = if (day.level == 0) empty else accent.copy(alpha = 0.25f + 0.19f * day.level)
                     Box(Modifier.fillMaxWidth().weight(1f).background(color, RoundedCornerShape(2.dp)))
                 }
-                // 最后那张纸条本周还没过完：留空位，13 张纸条才一样长。
                 repeat(7 - week.size) {
                     Spacer(Modifier.fillMaxWidth().weight(1f))
                 }
@@ -81,10 +148,6 @@ private fun HeatStrips(days: List<HeatDay>, accent: Color, modifier: Modifier = 
     }
 }
 
-/**
- * 近 30 天连成一条平滑曲线，线下铺一层很淡的主色，最后那个点是今天。
- * 全月一个词都没碰时贴在中线：塌在底边会让人以为图坏了。
- */
 @Composable
 private fun TrendLine(days: List<TrendDay>, accent: Color, modifier: Modifier = Modifier) {
     val hole = MaterialTheme.colorScheme.surfaceContainer
@@ -110,7 +173,6 @@ private fun TrendLine(days: List<TrendDay>, accent: Color, modifier: Modifier = 
     }
 }
 
-/** Catmull-Rom 折成三次贝塞尔：跟着点的走向弯，不过冲、不凭空造出一个新峰。 */
 private fun smoothPath(points: List<Offset>): Path {
     val path = Path()
     path.moveTo(points.first().x, points.first().y)

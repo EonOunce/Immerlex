@@ -46,13 +46,17 @@ fun ReaderChapterRail(
     onPick: (Long) -> Unit,
     onDelete: (Long) -> Unit,
     onRewrite: () -> Unit,
+    /** 整本导入的书只有"切节"，没有删章与重写；连载才给这两样。 */
+    actions: Boolean = true,
+    /** 目录标题：导入的书写书名，连载仍是「本章目录」。 */
+    title: String? = null,
 ) {
     Column(
         modifier = Modifier.width(READER_CHAPTER_RAIL_DP.dp).fillMaxHeight()
             .padding(start = 12.dp, top = 12.dp, bottom = 12.dp, end = 4.dp),
     ) {
         Text(
-            stringResource(R.string.reader_chapters_title),
+            title ?: stringResource(R.string.reader_chapters_title),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(start = 8.dp, bottom = 6.dp),
@@ -74,18 +78,21 @@ fun ReaderChapterRail(
                     RailRow(
                         chapter = chapter,
                         current = chapter.id == currentId,
+                        actions = actions,
                         onPick = { onPick(chapter.id) },
                         onDelete = { onDelete(chapter.id) },
                     )
                 }
             }
         }
-        OutlinedButton(
-            onClick = onRewrite,
-            enabled = !generating && chapters.isNotEmpty(),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-        ) {
-            Text(stringResource(if (generating) R.string.reader_generating else R.string.reader_rewrite))
+        if (actions) {
+            OutlinedButton(
+                onClick = onRewrite,
+                enabled = !generating && chapters.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            ) {
+                Text(stringResource(if (generating) R.string.reader_generating else R.string.reader_rewrite))
+            }
         }
     }
 }
@@ -94,6 +101,7 @@ fun ReaderChapterRail(
 private fun RailRow(
     chapter: ChapterOption,
     current: Boolean,
+    actions: Boolean,
     onPick: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -117,13 +125,15 @@ private fun RailRow(
             modifier = Modifier.weight(1f),
         )
         Spacer(Modifier.width(2.dp))
-        Box {
-            IconButton(onClick = onDelete, modifier = Modifier.height(28.dp).width(28.dp)) {
-                Icon(
-                    Icons.Filled.Delete,
-                    contentDescription = stringResource(R.string.reader_chapter_delete),
-                    tint = ImmerlexColors.Meta,
-                )
+        if (actions) {
+            Box {
+                IconButton(onClick = onDelete, modifier = Modifier.height(28.dp).width(28.dp)) {
+                    Icon(
+                        Icons.Filled.Delete,
+                        contentDescription = stringResource(R.string.reader_chapter_delete),
+                        tint = ImmerlexColors.Meta,
+                    )
+                }
             }
         }
     }

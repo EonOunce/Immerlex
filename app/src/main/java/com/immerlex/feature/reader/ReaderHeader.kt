@@ -48,26 +48,31 @@ internal fun ReaderHeader(
     recalled: Int,
     loading: Boolean,
     hasChapter: Boolean,
-    isShort: Boolean,
+    /** 短篇与导入的中文小说都是「单篇」：顶栏写自己的标题，没有章号与连载动作。 */
+    isPiece: Boolean,
+    /** 进度那一行：连载 / 短篇 / 导入各一句（导入的是「本篇」不是「本章」）。 */
+    progressRes: Int,
     generating: Boolean,
     englishOnly: Boolean,
     chaptersAsSheet: Boolean,
+    /** 有目录可翻就显示左上角那颗键：连载与整本导入的书都有，短篇没有。 */
+    hasDirectory: Boolean,
     onSelectMode: (ReaderMode) -> Unit,
     onToggleEnglish: () -> Unit,
     onGenerate: () -> Unit,
     onOpenChapters: () -> Unit,
-    onOpenShelf: () -> Unit,
+    onOpenDesk: () -> Unit,
     onRewrite: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val serial = hasChapter && !isShort
+    val serial = hasChapter && !isPiece
     Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // 平板上目录已经成栏，这里留一块同样宽的空位，标题才不会偏到一边去。
-            if (serial && chaptersAsSheet) {
+            if (hasDirectory && chaptersAsSheet) {
                 RoundKey(onClick = onOpenChapters) {
                     Icon(
                         Icons.Filled.Menu,
@@ -87,7 +92,7 @@ internal fun ReaderHeader(
                     when {
                         loading -> stringResource(R.string.reader_loading)
                         // 题材不写在阅读页上了：想知道在读哪本书，去书架，那一本有边框。
-                        isShort -> title
+                        isPiece -> title
                         hasChapter -> stringResource(R.string.reader_header_chapter, number)
                         else -> book
                     },
@@ -101,7 +106,7 @@ internal fun ReaderHeader(
             ChapterMenu(
                 serial = serial,
                 generating = generating,
-                onOpenShelf = onOpenShelf,
+                onOpenDesk = onOpenDesk,
                 onGenerate = onGenerate,
                 onRewrite = onRewrite,
                 onDelete = onDelete,
@@ -110,11 +115,7 @@ internal fun ReaderHeader(
         if (hasChapter) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    if (isShort) {
-                        stringResource(R.string.reader_short_progress, wordCount, learned, recalled)
-                    } else {
-                        stringResource(R.string.reader_progress, wordCount, learned, recalled)
-                    },
+                    stringResource(progressRes, wordCount, learned, recalled),
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -144,12 +145,12 @@ internal fun ReaderHeader(
     }
 }
 
-/** 书架与本章的三个动作都收在这颗圆键里；短篇没有章，所以只剩书架那一行。 */
+/** 书桌与本章的三个动作都收在这颗圆键里；短篇没有章，所以只剩书桌那一行。 */
 @Composable
 private fun ChapterMenu(
     serial: Boolean,
     generating: Boolean,
-    onOpenShelf: () -> Unit,
+    onOpenDesk: () -> Unit,
     onGenerate: () -> Unit,
     onRewrite: () -> Unit,
     onDelete: () -> Unit,
@@ -166,8 +167,8 @@ private fun ChapterMenu(
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.reader_shelf)) },
-                onClick = { open = false; onOpenShelf() },
+                text = { Text(stringResource(R.string.reader_desk)) },
+                onClick = { open = false; onOpenDesk() },
             )
             if (serial) {
                 DropdownMenuItem(

@@ -337,6 +337,13 @@ class WordLookup(
             phraseQueryAt(text, offset, material.phraseCatalog(), blocked)
         }
 
+    /** 一个词面该按哪几个形状去本机数据里找：原样 → 词形还原 → 连字符拆分。行内浅释也走这一份。 */
+    fun candidatesOf(query: String): List<String> {
+        val clean = normalizeSurface(query)
+        if (clean.isEmpty()) return emptyList()
+        return (listOf(clean) + lemmaCandidates(clean) + hyphenCandidates(clean)).distinct()
+    }
+
     suspend fun lookup(query: String): LookupResult = withContext(Dispatchers.IO) {
         val clean = normalizeSurface(query)
         if (clean.isEmpty()) {

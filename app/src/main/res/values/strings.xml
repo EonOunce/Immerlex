@@ -3,15 +3,64 @@
     <string name="app_name">词间</string>
     <string name="app_subtitle">词在故事之间</string>
 
-    <string name="tab_bank">词库</string>
-    <string name="tab_reader">阅读</string>
-    <string name="tab_settings">设置</string>
     <string name="tab_home">今日</string>
+    <string name="tab_desk">书桌</string>
+    <string name="tab_me">我的</string>
+
+    <string name="desk_corpus">语料库</string>
+    <string name="desk_empty">书桌还是空的。新建一本连载、写一篇短篇，或先导入一篇文章。</string>
+    <string name="desk_import">导入中文</string>
+    <string name="desk_import_title">标题</string>
+    <string name="desk_import_text">正文</string>
+    <string name="desk_import_file">从文件读</string>
+    <string name="desk_import_go">导入</string>
+    <string name="desk_import_busy">正在嵌入…</string>
+    <string name="desk_import_hint">一次最多 3 万字；词只插在句子之间，原文不改。</string>
+    <string name="desk_import_done">已导入 · 嵌入 %1$d 个词</string>
+    <string name="desk_import_nowords">今天没有可嵌的词</string>
+    <string name="desk_import_fail">没能存下这篇，再试一次</string>
+    <string name="desk_import_empty">没有可以导入的正文</string>
+    <string name="desk_import_short">太短了，至少 100 字</string>
+    <string name="desk_import_long">太长了，一次最多 3 万字</string>
+    <string name="desk_import_untitled">未命名</string>
+    <string name="desk_book_pick">导入整本书（TXT / EPUB / AZW3）</string>
+    <string name="desk_book_done">已导入《%1$s》· %2$d 节</string>
+    <string name="desk_book_drm">这本带 DRM，读不了</string>
+    <string name="desk_book_broken">这本书的文件读不懂</string>
+    <string name="desk_book_empty">这本书里没有中文正文</string>
+    <string name="desk_book_large">这本书太大了</string>
+    <string name="desk_book_unsupported">暂不支持这本书的格式</string>
+    <string name="desk_embed_today">嵌入今天的词</string>
+    <string name="desk_embed_done">已嵌入今天的词</string>
+    <string name="desk_embed_ok">已嵌入 %1$d 个词</string>
+    <string name="desk_embed_already">这一节已经嵌过今天的词了</string>
+
+    <string name="me_stats">战绩</string>
+    <string name="me_stats_summary">段位、巅峰分、宿敌</string>
+    <string name="me_insight">统计</string>
+    <string name="me_insight_summary">阅读量与学习近况</string>
+    <string name="me_bank">词库</string>
+    <string name="me_bank_summary">共 %1$d 词 · 新词 %2$d · 今日到期 %3$d</string>
+    <string name="me_settings">设置</string>
+    <string name="me_settings_summary">同步、AI、阅读外观</string>
+    <string name="me_sync">同步与备份</string>
+    <string name="me_sync_never">还没备份过</string>
+    <string name="me_sync_last">上次备份 %1$s</string>
+    <string name="me_sync_failed">上次备份没成功</string>
+
+    <string name="insight_title">统计</string>
+    <string name="insight_read_articles">阅读篇数</string>
+    <string name="insight_read_words">阅读词数</string>
+    <string name="insight_today_read">今日读了 %1$d 词</string>
+    <string name="insight_daily_title">每日英文阅读量</string>
+    <string name="insight_daily_empty">这 30 天还没在原文页读过</string>
+    <string name="insight_recent_title">学习近况</string>
+    <string name="insight_learned">已背单词</string>
+    <string name="insight_mastered">其中已掌握 %1$d</string>
 
     <string name="home_title">今日任务</string>
     <string name="home_due">今日到期</string>
     <string name="home_new_words">新词 %1$d 个</string>
-    <string name="home_recent_title">近况</string>
     <string name="home_makeup_cards">补签卡 %1$d 张</string>
     <string name="home_makeup_auto">今天补回了 %1$s</string>
     <string name="home_makeup_use">补 %1$s</string>
@@ -516,6 +565,9 @@
     <string name="article_loading">正在取这一篇…</string>
     <string name="article_missing">这一篇已经不在本机了</string>
     <string name="article_translate_all">译出整篇</string>
+    <string name="article_done">读完了</string>
+    <string name="article_done_done">已读完了</string>
+    <string name="article_finished">这篇读完了，可以去练长难句了</string>
     <string name="article_translating">正在译 %1$d/%2$d</string>
     <string name="article_translated">整篇译好了，长按句子看译文</string>
     <string name="article_translated_part">译出 %1$d 句，还有 %2$d 句没译</string>
@@ -573,8 +625,9 @@
     <string name="reader_rewrite_action">重写</string>
     <string name="reader_rewritten">已重写第 %1$d 章《%2$s》</string>
 
-    <string name="reader_shelf">书架</string>
+    <string name="reader_desk">书桌</string>
     <string name="reader_short_progress">短篇 · 本章 %1$d 个词 · 本次已学 %2$d · 本次已回忆 %3$d</string>
+    <string name="reader_import_progress">本篇 %1$d 个词 · 本次已学 %2$d · 本次已回忆 %3$d</string>
     <string name="reader_note_learn">第一次遇到</string>
     <string name="reader_note_learning">学习模式不计分</string>
     <string name="reader_early_remembered">想起来了</string>
@@ -582,23 +635,19 @@
     <string name="reader_undo_word">撤销 %1$s</string>
     <string name="reader_undo_done">已撤销这次记录</string>
     <string name="reader_undo_expired">撤销窗口已过，这次记录保留</string>
-    <string name="reader_shorts_deleted">已删除 %1$d 篇短篇</string>
-    <string name="shelf_close">关闭书架</string>
+    <string name="reader_shorts_deleted">已删除 %1$d 篇</string>
     <string name="shelf_delete_count">删除 %1$d 篇</string>
     <string name="shelf_short_kind">短篇</string>
+    <string name="shelf_import_kind">中文导入</string>
+    <string name="shelf_book_sections">%1$d 节</string>
     <string name="shelf_now_reached">读到第 %1$d 章</string>
     <string name="shelf_untitled">未命名</string>
     <string name="shelf_continue">继续读</string>
-    <string name="shelf_serial">连载</string>
-    <string name="shelf_shorts">短篇</string>
     <string name="shelf_book_read">读到第 %1$d 章 · %2$s</string>
     <string name="shelf_book_meta">共 %1$d 章</string>
     <string name="shelf_book_empty">还没写正文</string>
     <string name="shelf_new_book">新建连载</string>
     <string name="shelf_write_short">写一篇短篇</string>
-    <string name="shelf_articles">外刊</string>
-    <string name="shelf_articles_manage">管理</string>
-    <string name="shelf_articles_empty">还没有导入外刊</string>
     <string name="shelf_article_meta">%1$d 句</string>
     <string name="shelf_new_book_title">新建一本连载</string>
     <string name="shelf_new_book_field">书名 / 题材</string>
@@ -688,14 +737,20 @@
     <string name="about_version">版本 %1$s</string>
     <string name="about_lead">把英文词嵌进中文故事里读：先读情节，顺手把词记住。</string>
 
+    <string name="about_nav_title">关于页面与底栏</string>
+    <string name="about_nav_body">底栏只有三格。\n首页只管今天做什么：今日到期、两扇门（今日测验 / 今日复习）、提前复习、易错练习、连连看、长难句和室友都从这里进。近况图、最近测验搬去了「我的 › 统计」。\n书桌摆的是自己的内容——连载、短篇、外刊，以后还有导入的中文小说；按最近碰过的先后排成色块卡，正在读的那本摊在最上面，点一张就接着读。\n我的放战绩、统计、词库、设置。进这些子页时底栏还在，亮的是它所属的那一格；点那一格就回到它的根页。\n测验、连连看、长难句不摆底栏（它们是一气做完的事），离开走返回键；外刊原文页往下读时底栏自己收起来，往上滑一点就回来。</string>
+
     <string name="about_checkin_title">关于打卡</string>
     <string name="about_checkin_body">把当天的到期词全部清完，这一天才算完成；只学几个新词、留着一堆到期词没碰，不算。\n连续天数看的是一天接一天地完成：中间没断就一直往上加。\n今天完成全部任务时，会顺手把最近 7 天里漏掉的那一天补回来，一次只补一天。\n每连续完成 14 天送一张补签卡，最多攒 3 张。一张卡补一天：点今日页那颗「补 X 月 X 日」，补的是最近那个空档。\n以前那套“第二天清空到期词就自动补昨天、每周一次”已经去掉，换成上面这两条。\n当天还有没背完的到期词，这一天到凌晨 1 点才结束；到期词清完或当天没学，零点就翻页。\n没有积分，也没有兑换。</string>
 
     <string name="about_home_title">关于今日页</string>
-    <string name="about_home_body">今日到期 = 今天该复习的词 + 今天的新词，再减掉今天已经碰过的（在测验里过完一轮，或在阅读里真回忆过一次）；写下一章时交给 AI 的仍是完整那一份——减掉的是“今天的待办”，不是这个词的排期。\n热力图和趋势都按“当天不重复的词”计数：同一个词一天点很多次，也只算一个；学习新词和回忆旧词都算。\n热力图是近 13 周，颜色分五档：0 个、1–4 个、5–9 个、10–19 个、20 个以上。\n趋势是近 30 天，包含今天，没有碰词的日子画 0。\n点标题旁的分享按钮，可以把今天这一页生成一张图（连续天数、今天新学与回忆、今天学过的词与今天测验过的词、近 13 周热力图）；词多时只列一小截，数字仍是全数。图只在本机生成，不上传。</string>
+    <string name="about_home_body">今日到期 = 今天该复习的词 + 今天的新词，再减掉今天已经碰过的（在测验里过完一轮，或在阅读里真回忆过一次）；写下一章时交给 AI 的仍是完整那一份——减掉的是“今天的待办”，不是这个词的排期。\n首页只回答“今天该做什么”：到期、两扇门、提前复习、易错练习、连连看、长难句，一天的事都在这一屏上。\n点标题旁的分享按钮，可以把今天这一页生成一张图（连续天数、今天新学与回忆、今天学过的词与今天测验过的词、近 13 周热力图）；词多时只列一小截，数字仍是全数。图只在本机生成，不上传。\n热力图、趋势和最近测验都搬到了「我的 › 统计」，计数口径见那一节。</string>
+
+    <string name="about_insight_title">关于统计</string>
+    <string name="about_insight_body">阅读篇数：在原文页里读到过至少一句的文章（只导入没读的不算）。\n阅读词数：读过的句子的词数合计，同一句只算一次。\n每日英文阅读量：最近 30 天一天一根柱，右端那根是今天；某天读到的句子按词数记在那一天。\n「学习近况」仍是 13 周热力图加近 30 天趋势，都按“当天不重复的词”计数：同一个词一天点很多次也只算一个，学习新词和回忆旧词都算。\n热力图颜色分五档：0 个、1–4 个、5–9 个、10–19 个、20 个以上；趋势包含今天，没有碰词的日子画 0。\n「最近测验」是从战绩页搬过来的：每做完一组留一行，哪个入口、几个题、对几个、最长连对几题，这一组让巅峰分涨跌了多少。正确率只算计分的题，答错后当堂重练的那些不掺进去。</string>
 
     <string name="about_stats_title">关于战绩与主色</string>
-    <string name="about_stats_body">“战绩”只把已经存下来的记录读成一份报告：不写库、不改排期、不给你加作业。这一页只跟你自己比——没有排行榜，也不上传任何东西。\n“此刻大概能想起”用的是调度算法自己的遗忘曲线——把每个词此刻想起来的把握加起来再四舍五入，10 个词各有一半把握就写 5；这是估计，不是考你。\n“已掌握”是复习间隔已经排到 21 天以上的词。\n“常忘的词”是忘得最多的那一个和它忘的次数。\n“段位”是这一页的主角，数的是已掌握的词：白词、青词、蓝词、绿词、橙词、紫词各带一级到六级，再往上赤段、玄段、金段各带一段到三段，顶上是不带数字的词圣。门槛依次是 20、60、150、300、600、1000、1600、2400、3500 个——光读过一遍不算，要把间隔真推远才算。它只是一个名字，不动排期。\n“巅峰分”把你的整段复习历史从头重放一遍（起点 1200）：答得越费劲、拖得越久才想起来，涨得越多。它在这页只占一行小字——一张图不能有两个主角。重放的记录不足 20 次时这个数只是噪声，那时候不说它叫巅峰分。\n“这周 vs 上周”不是另一个分：把同一条巅峰分曲线按日历周（周一到周日）折开来，比的是这两周各自最高到过哪。上周没记录就只说这周，不报涨跌，也不拿起点 1200 冒充“上周打过”。对手还是以前的自己，没有别人。\n“以前最好的一天”是每天留下的那个最高点：把握算的是卡片此刻的状态，明天再也回推不出今天，所以当天要落一笔。\n“还欠你一次的词”是最后一次真记账答错了的那些词，点“复仇”就是一组只考它们的测验。在任一入口真记账地认出来一次，它自己就从名单上下去——四选一攒着的那三次“认出”不算。\n“最近测验”每做完一组留一行：哪个入口、几个题、对几个、最长连对几题，还有这一组让巅峰分涨跌了多少——只算这一组自己写下的那几笔，同一段时间里读小说记的账不算在它头上；记录还不够多、或这一组一条真记账都没写（四选一全攒着当“认出”），就不写这一句。正确率只算计分的题，答错后当堂重练的那些不掺进去；同一入口考得比自己以前最好的一组还好，结果页才说“破了你自己的纪录”，一个入口的第一组永远不说。\n标题旁的“炫耀一下”把这一页导成一张图走系统分享（主角是段位那个称号，巅峰最高分只占下面一行小字），和今日页的分享卡一样只在本机生成、不上传。\n两个圆点是主色（暖阳杏黄、珊瑚橘），今日页和设置页都能换，点了立即生效；换的只有配色，词库、排期、记录一条都不动。</string>
+    <string name="about_stats_body">“战绩”只把已经存下来的记录读成一份报告：不写库、不改排期、不给你加作业。这一页只跟你自己比——没有排行榜，也不上传任何东西。\n“此刻大概能想起”用的是调度算法自己的遗忘曲线——把每个词此刻想起来的把握加起来再四舍五入，10 个词各有一半把握就写 5；这是估计，不是考你。\n“已掌握”是复习间隔已经排到 21 天以上的词。\n“常忘的词”是忘得最多的那一个和它忘的次数。\n“段位”是这一页的主角，数的是已掌握的词：白词、青词、蓝词、绿词、橙词、紫词各带一级到六级，再往上赤段、玄段、金段各带一段到三段，顶上是不带数字的词圣。门槛依次是 20、60、150、300、600、1000、1600、2400、3500 个——光读过一遍不算，要把间隔真推远才算。它只是一个名字，不动排期。\n“巅峰分”把你的整段复习历史从头重放一遍（起点 1200）：答得越费劲、拖得越久才想起来，涨得越多。它在这页只占一行小字——一张图不能有两个主角。重放的记录不足 20 次时这个数只是噪声，那时候不说它叫巅峰分。\n“这周 vs 上周”不是另一个分：把同一条巅峰分曲线按日历周（周一到周日）折开来，比的是这两周各自最高到过哪。上周没记录就只说这周，不报涨跌，也不拿起点 1200 冒充“上周打过”。对手还是以前的自己，没有别人。\n“以前最好的一天”是每天留下的那个最高点：把握算的是卡片此刻的状态，明天再也回推不出今天，所以当天要落一笔。\n“还欠你一次的词”是最后一次真记账答错了的那些词，点“复仇”就是一组只考它们的测验。在任一入口真记账地认出来一次，它自己就从名单上下去——四选一攒着的那三次“认出”不算。\n这一页只列段位、巅峰分、影子对决和宿敌；最近测验与正确率搬到了「我的 › 统计」。\n标题旁的“炫耀一下”把这一页导成一张图走系统分享（主角是段位那个称号，巅峰最高分只占下面一行小字），和今日页的分享卡一样只在本机生成、不上传。\n两个圆点是主色（暖阳杏黄、珊瑚橘），今日页和设置页都能换，点了立即生效；换的只有配色，词库、排期、记录一条都不动。</string>
 
     <string name="about_reading_title">关于阅读与评分</string>
     <string name="about_reading_body">学习模式释义直接可见；复习模式释义隐藏，点单词才揭示。\n第一次点开一个新词会记一条“学习”，只用来开始安排复习，不算回忆成功；之后在学习模式里看释义、打分都不计分——答案已经看见了，不是回忆。\n复习模式里揭示后打分算一次回忆；测验和提前复习同样。每次独立回忆都会按实际间隔连续更新排期，没有每日次数上限，也不会覆盖之前的记录。\n还没到复习时间的词，卡上只有“想起来了”和“没想起来”：你的判断发生在点开之前，所以“没想起来”按一次没记住记录，这个词会提前回来；“想起来了”什么都不记，仍按原计划到期时再考你——提前记一次成功会把间隔推远。\n阅读页评分后几秒内可以撤销；过了就只能保留这次记录。\n点左上角那颗圆键换回看其它章（平板上目录常驻在左边，就不用点）；右上角那颗里是书架与本章：写下一章、重写本章、删除本章。重写只替换本章；删章不影响词库和复习进度。\n“只留英文”只把中文画成透明，版式不动，英文仍然可以点。\n开了自动发音，点开词卡就先读一遍这个词。手机里没有语音引擎或没下载英文语音包时读不出来，卡上会写清楚缺哪一样。\n点词查意思时，如果这个词正好在一个认识的短语里（素材里有这个短语），词卡上会多一行整个短语的意思；不认识的组合就只查这个词。复数、过去式、现在分词这些词形变化会先还原成原形再查；two-year 这种连字符词先当短语、再去掉连字符、最后退回中心词。\n设置页「阅读外观 → 正文字体」还有一档「试卷」：章节正文、测验的题干与选项、长难句的词句一起换成衬线字——英文像 Times，中文有宋体感。用的是系统自带的字，安装体积不变；Android 10 以下的机器中文仍是黑体，英文照旧换。</string>
@@ -722,13 +777,13 @@
     <string name="about_material_body">测验里的英文释义、例句和易混选项，一个词只向 AI 要一回；要到的那一份存在本机，以后出题都读它。这份库也能整包导入导出：在别处一次性生成一份考研词的素材包（JSON，一个词一行：英文释义 definition、例句 example、例句的中文 exampleZh、易混候选 distractors、搭配 collocations），在设置页导入就立刻能用。包里的词不必先进词库——它以后什么时候进、进几次，素材都还认得它。重导一份改过的包只覆盖它写了的字段，没写的字段原样留着，所以 AI 补过的例句不会被一个只有释义的包清空。易混候选只在出题时当选项用，不会变成你的易混关系：你自己标的易错词永远优先，两边的词各归各的，互不污染。包的干扰词要挑拼写相近、意思不同的词，别拿近义词凑，否则一道题会有两个说得通的答案。\n装素材有两条路：按清单从网上一片一片取回，或在手机上直接选一个本地的 JSON 包导入——取不动的时候走后面这条。每片都要过 SHA-256 校验，对不上就不导入那一片；中途断了，前面已经取回的照旧算数，再点一次会接着补齐。清单地址换成自己的镜像就行，分片按相对地址找。这只是往下读文件，本机数据一点都不上传。\n要请别处的模型再出一批包，先点「导出词面清单」：得到一个 txt，一行一个，就是本机已经备过素材的全部词。把它和「只给清单以外的词出包」一起发过去，就不会重复生成、也就不会把现有素材盖掉。导入后报「新增 N 词，更新 M 词」——更新是 0，就说明这批词一个都没碰旧的。</string>
 
     <string name="about_corpus_title">关于外刊语料</string>
-    <string name="about_corpus_body">长难句练的是真句子：英文原样存在本机，一个字都不改，AI 不参与选句、不判对错。\n攒句子有三条路——把一篇正文粘进来（标题可不填，也可以从手机里的 txt 读）；给一个网页地址，只认页面里明确的正文，认不出就直说「读不出正文」，绝不把导航、广告、相关阅读切成句子；或用自己的 Guardian 开发者 key 取几篇。取回来的句子会先筛一遍：太短太长、没有从句或非谓语、生词超过三个的都不拿来练。\n同一来源重导不会堆第二份：内容一样就跳过，改了才换掉旧的那一篇。\n阅读页的书架上另有一栏「外刊」：点一篇进去就是原文页，英文一字不改，长按哪一句就在下面看到它的中文；「译出整篇」一次把剩下没译的句子全译出来，AI 只给中文，不改英文、也不判分。译文和标题一样只存在本机、不进任何同步指纹。\n读过哪一段，那一段里的句子就算读过了。长难句只练读过的句子——一篇里读过的不到三句，会先请你去读一篇。\n语料只写进本机数据库，不发到任何地方；练这些句子不写复习记录、不动 FSRS、不影响今日到期和连续天数。开了坚果云备份的话，它跟着整库一起走。Guardian 的开发者 key 只许非商用、一秒一次、一天 500 次，文章版权归 Guardian News &amp; Media。</string>
+    <string name="about_corpus_body">长难句练的是真句子：英文原样存在本机，一个字都不改，AI 不参与选句、不判对错。\n攒句子有三条路——把一篇正文粘进来（标题可不填，也可以从手机里的 txt 读）；给一个网页地址，只认页面里明确的正文，认不出就直说「读不出正文」，绝不把导航、广告、相关阅读切成句子；或用自己的 Guardian 开发者 key 取几篇。取回来的句子会先筛一遍：太短太长、没有从句或非谓语、生词超过三个的都不拿来练。\n同一来源重导不会堆第二份：内容一样就跳过，改了才换掉旧的那一篇。\n阅读页的书架上另有一栏「外刊」：点一篇进去就是原文页，英文一字不改，长按哪一句就在下面看到它的中文；「译出整篇」一次把剩下没译的句子全译出来，AI 只给中文，不改英文、也不判分。译文和标题一样只存在本机、不进任何同步指纹。\n读过哪一段，那一段里的句子就算读过了。长难句只练读过的句子——一篇里读过的不到三句，会先请你去读一篇。\n语料只写进本机数据库，不发到任何地方；练这些句子不写复习记录、不动 FSRS、不影响今日到期和连续天数。开了坚果云备份的话，它跟着整库一起走。译文只走在线那一条「译出整篇」，不做离线翻译：离线模型要么几十到几百 MB 地挤进安装包，要么质量低到把句子的意思带歪；没网时它只照实说没问到，绝不现编。\nGuardian 的开发者 key 只许非商用、一秒一次、一天 500 次，文章版权归 Guardian News &amp; Media。</string>
 
     <string name="about_bible_title">关于故事档案</string>
     <string name="about_bible_body">再点一次“展开成故事档案”会按现在的想法重写：模型生成的条目会被换掉，你亲手改过的原样保留。\n没配 API key 也能逐条手填或删除，AI 只是把一段话展开成初稿。</string>
 
-    <string name="about_shelf_title">关于书架与短篇</string>
-    <string name="about_shelf_body">一本书就是一个题材；新建连载只需起个名字，AI 会把它当作写作题材（例如“宫斗”“修仙”）。\n短篇独立成篇，不接前面的章节；最多取今天队列里的 15 个词，写 1500–2500 字。\n写短篇时可以一句话说明这篇想写什么、也可以自己定腔调；不说就由 AI 自己定。重写这一篇时沿用同样的要求和同一批词。\n书架上长按短篇可以多选删除；删正文不动词库和复习进度。\n阅读位置会自动记住，重开应用回到同一本、同一章。</string>
+    <string name="about_shelf_title">关于书桌与短篇</string>
+    <string name="about_shelf_body">书桌上一本书就是一个题材；新建连载只需起个名字，AI 会把它当作写作题材（例如“宫斗”“修仙”）。\n短篇独立成篇，不接前面的章节；最多取今天队列里的 15 个词，写 1500–2500 字。\n写短篇时可以一句话说明这篇想写什么、也可以自己定腔调；不说就由 AI 自己定。重写这一篇时沿用同样的要求和同一批词。\n「导入中文」可以把一段自己的中文正文变成一篇能读的文章：原文一个字不改，只在句子之间插入今天的词，读的时候照常点开、照常记学与回忆。挑插在哪个句子由 AI 按千字分批来做（按设置里的密度档位，一篇最多问 12 批）；没配 AI 接口、请求失败或读不懂时，这一篇改用本地均匀摊开，导入不会因此做不成。一次最多 3 万字；正文里已经出现过的英文词不再插。\n书桌上长按短篇或导入的中文小说可以多选删除；删正文不动词库和复习进度。\n阅读位置会自动记住，重开应用回到同一本、同一章。</string>
 
     <string name="about_room_title">关于室友</string>
     <string name="about_room_body">小鱼干来自学习：当天每碰过一个词（学过或回忆过，同一个词只算一次），前 5 个每个 2 条，第 6–30 个每个 1 条，第 31 个起每两个词 1 条；满 5 个再 +5。评分后几秒内撤销的那次不算。\n小铺里它每天带三件礼物、两个摊子货；礼物买齐会解锁当天的一道菜，第一口它请，之后可以再做一份。它也卖自己写的东西。\n它也会送你东西：第一次收到你的礼物、隔了几天再见、连续 7 或 30 天、或者就是心情好；每天最多一件，七天最多两件，送过的东西会一直留在「它送的」里，不能卖也不值小鱼干。\n钱、价格、冷却和它送不送都由程序算，模型只写文字。台词本和每天的内容各让模型写一次；没有网络或没配密钥就用本地的句子，进房间不受影响。\n点它的名字可以改名片：改完只会让它重想第一句话和台词本，小鱼干、小本子和买过的东西都留着。\n素材来自你选的文件夹里的 GIF，循环播放，按文件名里的动作归类；重复导入不会重复保存。素材只留在本机、不进备份，换手机后重新导入同一个文件夹就能接上；找不到的素材会在房间里提示。</string>

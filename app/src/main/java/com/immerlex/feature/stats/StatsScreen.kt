@@ -78,9 +78,6 @@ fun StatsScreen(vm: StatsViewModel, onTakeRevenge: () -> Unit) {
             if (state.report.rivals.isNotEmpty()) {
                 RevengeRow(state.report.rivals.size, onTakeRevenge)
             }
-            if (state.runs.isNotEmpty()) {
-                RecentRunsCard(state.runs)
-            }
         }
     }
 

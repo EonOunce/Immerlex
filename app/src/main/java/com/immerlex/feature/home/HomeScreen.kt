@@ -104,7 +104,6 @@ fun HomeScreen(
 
         SmallStatLine(state)
 
-        RecentCard(days = state.heat, trend = state.trend)
         MakeupLine(state = state, onUseCard = vm::useMakeupCard)
 
         TrickyEntry(state, onStartTricky)

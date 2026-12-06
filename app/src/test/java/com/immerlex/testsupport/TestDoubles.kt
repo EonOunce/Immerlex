@@ -11,6 +11,8 @@ import com.immerlex.core.db.ChapterOption
 import com.immerlex.core.db.ChapterRecap
 import com.immerlex.core.db.DailyLoopDao
 import com.immerlex.core.db.DailyLoopEntity
+import com.immerlex.core.db.ImportedRow
+import com.immerlex.core.db.KIND_IMPORTED
 import com.immerlex.core.db.KIND_SERIAL
 import com.immerlex.core.db.KIND_SHORT
 import com.immerlex.core.db.LOG_KIND_ATTEMPT
@@ -73,6 +75,8 @@ internal class FakeWordDao : WordDao {
 
     override suspend fun totalCount() = items.size
     override suspend fun newCount() = items.values.count { it.stability == null }
+    override suspend fun learnedCount() = items.values.count { it.stability != null }
+    override suspend fun masteredCount(days: Int) = items.values.count { it.intervalDays >= days }
     override suspend fun dueWords(nowSec: Long, limit: Int) =
         items.values.filter { it.dueEpochSec == null || it.dueEpochSec!! <= nowSec }.take(limit)
 
@@ -288,6 +292,22 @@ internal class FakeChapterDao : ChapterDao {
     override suspend fun shortStories() = items.filter { it.kind == KIND_SHORT }
         .sortedWith(compareByDescending<ChapterEntity> { it.createdAtSec }.thenByDescending { it.id })
         .map { ShortRow(it.id, it.title, it.genre, it.toneText, it.createdAtSec) }
+
+    override suspend fun importedStories() = items
+        .filter { it.kind == KIND_IMPORTED && it.importBookId == 0L }
+        .sortedWith(compareByDescending<ChapterEntity> { it.createdAtSec }.thenByDescending { it.id })
+        .map { ImportedRow(it.id, it.title, it.createdAtSec) }
+
+    override suspend fun titlesForBook(bookId: Long) = items.filter { it.importBookId == bookId }
+        .sortedWith(compareBy({ it.number }, { it.id }))
+        .map { ChapterOption(it.id, it.number, it.title) }
+
+    override suspend fun firstOfBook(bookId: Long) =
+        items.filter { it.importBookId == bookId }.minWithOrNull(compareBy({ it.number }, { it.id }))
+
+    override suspend fun deleteByBook(bookId: Long) { items.removeAll { it.importBookId == bookId } }
+
+    override suspend fun countOfBook(bookId: Long) = items.count { it.importBookId == bookId }
 
     override suspend fun optionsFor(ids: List<Long>) = items.filter { it.id in ids }
         .map { ChapterOption(it.id, it.number, it.title) }

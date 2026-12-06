@@ -3,15 +3,14 @@ package com.immerlex.feature.quiz
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -186,50 +185,49 @@ private fun PromptCard(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(
-                stringResource(promptLabel(question.type)),
-                style = MaterialTheme.typography.labelMedium,
-                color = ImmerlexColors.Meta,
-            )
+            // 朗读键挪到右上角，题干独占整行——不再为它让出一格宽度。
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    question.prompt,
-                    modifier = Modifier
-                        .weight(1f)
-                        .then(
-                            if (lookupable) {
-                                Modifier.pointerInput(question.wordId) {
-                                    // 只认轻点：长按留给选中复制，不能顺手把词查出来。
-                                    detectTapOnly { position ->
-                                        layout?.let { onLookup(it.getOffsetForPosition(position)) }
-                                    }
-                                }
-                            } else {
-                                Modifier
-                            },
-                        ),
-                    onTextLayout = { layout = it },
-                    style = readingStyle(
-                        if (isHeadwordPrompt(question.type)) {
-                            MaterialTheme.typography.headlineMedium
-                        } else {
-                            MaterialTheme.typography.bodyLarge
-                        },
-                    ),
-                    fontWeight = if (isHeadwordPrompt(question.type)) FontWeight.Bold else FontWeight.Normal,
+                    stringResource(promptLabel(question.type)),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = ImmerlexColors.Meta,
                 )
-                // 朗读按钮的位置一直占着：出现或消失都不挤动题干，栏位不会跟着变形。
-                Box(modifier = Modifier.size(width = SPEAK_SLOT_WIDTH, height = SPEAK_SLOT_HEIGHT)) {
-                    if (speakable && !unusable) {
-                        TextButton(
-                            onClick = { speaker.speak(question.word) },
-                            modifier = Modifier.fillMaxSize(),
-                        ) {
-                            Text(stringResource(R.string.reader_speak))
-                        }
+                if (speakable && !unusable) {
+                    TextButton(
+                        onClick = { speaker.speak(question.word) },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                    ) {
+                        Text(stringResource(R.string.reader_speak))
                     }
                 }
             }
+            Text(
+                question.prompt,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (lookupable) {
+                            Modifier.pointerInput(question.wordId) {
+                                // 只认轻点：长按留给选中复制，不能顺手把词查出来。
+                                detectTapOnly { position ->
+                                    layout?.let { onLookup(it.getOffsetForPosition(position)) }
+                                }
+                            }
+                        } else {
+                            Modifier
+                        },
+                    ),
+                onTextLayout = { layout = it },
+                style = readingStyle(
+                    if (isHeadwordPrompt(question.type)) {
+                        MaterialTheme.typography.headlineMedium
+                    } else {
+                        MaterialTheme.typography.bodyLarge
+                    },
+                ),
+                fontWeight = if (isHeadwordPrompt(question.type)) FontWeight.Bold else FontWeight.Normal,
+            )
             if (question.promptHint.isNotBlank()) {
                 Text(
                     question.promptHint,
@@ -326,7 +324,3 @@ internal fun speaksNow(type: QuizType, answered: Boolean): Boolean = when (type)
 
 /** 题干只是一个单词的题型：字要放大，不然满屏字里认不出今天的词。短语不放大，一整行更清楚。 */
 internal fun isHeadwordPrompt(type: QuizType): Boolean = type == QuizType.EN_ZH
-
-/** 朗读按钮那一格固定多宽多高：它在不在，题干都按同一个宽度排版。 */
-private val SPEAK_SLOT_WIDTH = 64.dp
-private val SPEAK_SLOT_HEIGHT = 40.dp

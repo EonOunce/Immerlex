@@ -338,6 +338,40 @@ val MIGRATION_22_23 = object : Migration(22, 23) {
     }
 }
 
+/**
+ * v24：原文页记住读到哪、每天读了几个词（阅读统计），外加中文导入的原文字段。
+ * 三样都不进同步指纹：阅读位置与阅读量是看一眼就变的账，原文留在本机由用户自己导入。
+ */
+val MIGRATION_23_24 = object : Migration(23, 24) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "ALTER TABLE `corpus_article` ADD COLUMN `lastReadSentenceId` INTEGER NOT NULL DEFAULT 0",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `corpus_read_day` (`epochDay` INTEGER NOT NULL, " +
+                "`sentenceId` INTEGER NOT NULL, `words` INTEGER NOT NULL, PRIMARY KEY(`epochDay`, `sentenceId`))",
+        )
+        db.execSQL("ALTER TABLE `chapters` ADD COLUMN `sourceText` TEXT NOT NULL DEFAULT ''")
+    }
+}
+
+/**
+ * v25：整本书导入。书单独一行（书名 / 格式 / 上次读到哪一节），节本身仍是 `chapters` 的一行，
+ * 用 `importBookId` 挂回书；`renderWordHash` 记"这一节是按哪一天的词集嵌的"，
+ * 同一天重进不再问 AI。两样都不进同步指纹：书的内容本来就随 `chapters` 的行数变化。
+ */
+val MIGRATION_24_25 = object : Migration(24, 25) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `import_book` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`title` TEXT NOT NULL, `format` TEXT NOT NULL, `createdAtSec` INTEGER NOT NULL, " +
+                "`lastSectionId` INTEGER NOT NULL DEFAULT 0)",
+        )
+        db.execSQL("ALTER TABLE `chapters` ADD COLUMN `importBookId` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `chapters` ADD COLUMN `renderWordHash` TEXT NOT NULL DEFAULT ''")
+    }
+}
+
 val MIGRATIONS = arrayOf(
     MIGRATION_1_2,
     MIGRATION_2_3,
@@ -361,4 +395,6 @@ val MIGRATIONS = arrayOf(
     MIGRATION_20_21,
     MIGRATION_21_22,
     MIGRATION_22_23,
+    MIGRATION_23_24,
+    MIGRATION_24_25,
 )

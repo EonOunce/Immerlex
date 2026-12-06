@@ -104,8 +104,90 @@ class CorpusReadMigrationTest {
         db.close()
     }
 
+    /**
+     * v24 三样：文章记住读到哪（老行是 0 = 没读过）、每日阅读量从空开始、章节有原文字段。
+     * 中文导入的原文不许在升级时凭空冒出来，所以 `sourceText` 必须是空串而不是 NULL。
+     */
+    @Test
+    fun v23ArticlesGainAReadMarkerAndTheReadDayTableStartsEmpty() {
+        helper.createDatabase(DB_V23, 23).apply {
+            execSQL(
+                "INSERT INTO corpus_article (id, sourceType, sourceKey, title, source, url, importedAtSec, " +
+                    "licenseNote, contentHash) VALUES (1, 'url', 'https://example.com/a', '标题', '', '', " +
+                    "1700000000, '', 'hash-a')",
+            )
+            execSQL(
+                "INSERT INTO corpus_sentence (id, articleId, seq, text, textHash, tokenCount, " +
+                    "hasClause, lastUsedAtSec, updatedAtSec, paragraph, readAtSec) VALUES " +
+                    "(11, 1, 0, 'The corridor was quiet.', 'h-11', 4, 0, NULL, 1700000000, 0, 1700000100)",
+            )
+            execSQL(
+                "INSERT INTO chapters (number, title, genre, createdAtSec, segmentsJson, summary, kind, " +
+                    "toneText, idea) VALUES (1, '第一章', '科幻', 1700000000, '{}', '', 'serial', '', '')",
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(DB_V23, 24, true, MIGRATION_23_24)
+
+        db.query("SELECT lastReadSentenceId FROM corpus_article WHERE id = 1").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("老文章从没记过位置", 0L, cursor.getLong(0))
+        }
+        db.query("SELECT COUNT(*) FROM corpus_read_day").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("每日阅读量升级后必须是空的", 0, cursor.getInt(0))
+        }
+        db.query("SELECT sourceText FROM chapters WHERE number = 1").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("", cursor.getString(0))
+        }
+
+        // 新表 / 新列真能写：同一天同一句只算一行，阅读位置能挪。
+        db.execSQL("UPDATE corpus_article SET lastReadSentenceId = 11 WHERE id = 1")
+        db.execSQL("INSERT INTO corpus_read_day (epochDay, sentenceId, words) VALUES (20790, 11, 4)")
+        db.execSQL("INSERT OR IGNORE INTO corpus_read_day (epochDay, sentenceId, words) VALUES (20790, 11, 4)")
+        db.query("SELECT COUNT(*), SUM(words) FROM corpus_read_day").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals(1, cursor.getInt(0))
+            assertEquals(4, cursor.getInt(1))
+        }
+        db.execSQL("UPDATE chapters SET sourceText = '夜色很沉。' WHERE number = 1")
+        db.query("SELECT sourceText FROM chapters WHERE number = 1").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals("夜色很沉。", cursor.getString(0))
+        }
+        db.close()
+    }
+
+    @Test
+    fun v1ChainReachesTwentyFourWithoutLosingRows() {
+        helper.createDatabase(DB_V1_CHAIN, 1).apply {
+            execSQL(
+                "INSERT INTO review_logs (wordId, rating, source, reviewEpochSec, elapsedDays, scheduledDays) " +
+                    "VALUES (7, 3, 'reader', 1700000000, 0, 2)",
+            )
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(DB_V1_CHAIN, 24, true, *MIGRATIONS)
+
+        db.query("SELECT wordId, preDueEpochSec FROM review_logs").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals(7L, cursor.getLong(0))
+            assertEquals(-1L, cursor.getLong(1))
+        }
+        db.query("SELECT COUNT(*) FROM corpus_read_day").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals(0, cursor.getInt(0))
+        }
+        db.close()
+    }
+
     private companion object {
         const val DB_V21 = "corpus-read-migration-21.db"
+        const val DB_V23 = "corpus-read-migration-23.db"
         const val DB_V1 = "corpus-read-migration-1.db"
+        const val DB_V1_CHAIN = "corpus-read-migration-chain-1.db"
     }
 }
