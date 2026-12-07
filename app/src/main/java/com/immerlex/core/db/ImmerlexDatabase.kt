@@ -46,8 +46,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CorpusReadDayEntity::class,
         MakeupStateEntity::class,
         ImportBookEntity::class,
+        StudyComboEntity::class,
     ],
-    version = 26,
+    version = 27,
     exportSchema = true,
 )
 abstract class ImmerlexDatabase : RoomDatabase() {
@@ -90,6 +91,7 @@ abstract class ImmerlexDatabase : RoomDatabase() {
     abstract fun corpusReadDayDao(): CorpusReadDayDao
     abstract fun makeupStateDao(): MakeupStateDao
     abstract fun importBookDao(): ImportBookDao
+    abstract fun studyComboDao(): StudyComboDao
 
     companion object {
         const val NAME = "immerlex.db"

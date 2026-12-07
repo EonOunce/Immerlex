@@ -92,6 +92,9 @@ data class RoommateLedgerEntity(
 
 const val RM_REASON_WORD = "word"
 const val RM_REASON_MILESTONE = "milestone"
+const val RM_REASON_QUIZ_STREAK = "quiz_streak"
+const val RM_REASON_SENTENCE_STREAK = "sentence_streak"
+const val RM_REASON_MILESTONE_SEEN = "milestone_seen"
 const val RM_REASON_SPEND = "spend"
 
 /** 已形成的习惯。是否形成由确定性规则决定，模型只提供"今天做了什么"。 */

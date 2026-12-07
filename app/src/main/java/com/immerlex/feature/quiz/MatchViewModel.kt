@@ -10,6 +10,9 @@ import com.immerlex.core.quiz.QuizRunRecord
 import com.immerlex.core.quiz.QuizRunSaved
 import com.immerlex.core.quiz.QuizRunStore
 import com.immerlex.core.quiz.QuizService
+import com.immerlex.core.reward.CelebrationCenter
+import com.immerlex.core.reward.StreakRewards
+import com.immerlex.core.reward.StudyMoment
 import com.immerlex.core.settings.AppPreferences
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
@@ -44,6 +47,10 @@ data class MatchState(
     /** 配错过的词面：结果页那堵墙。 */
     val missed: List<String> = emptyList(),
     val record: QuizRunSaved? = null,
+    /** 连续一次就连对的几对：配错一对就从零数。 */
+    val streak: Int = 0,
+    val bestStreak: Int = 0,
+    val rewardFish: Int = 0,
 ) {
     val remaining: Int get() = totalPairs - matched.size
 }
@@ -57,6 +64,8 @@ class MatchViewModel(
     private val quiz: QuizService,
     private val prefs: AppPreferences,
     private val runs: QuizRunStore,
+    private val rewards: StreakRewards,
+    private val center: CelebrationCenter,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(MatchState())
@@ -162,6 +171,7 @@ class MatchViewModel(
 
     private fun match(current: MatchState, wordId: Long) {
         val firstTry = wordId !in fumbled
+        val run = if (firstTry) current.streak + 1 else 0
         if (firstTry) {
             firstTryCount += 1
             viewModelScope.launch { quiz.recordMatch(wordId, firstTry = true) }
@@ -173,6 +183,8 @@ class MatchViewModel(
             pickedId = null,
             wrongIds = emptySet(),
             firstTry = firstTryCount,
+            streak = run,
+            bestStreak = maxOf(current.bestStreak, run),
         )
         val board = boards.getOrNull(current.boardIndex)
         if (board != null && boardCleared(board, matched)) {
@@ -193,6 +205,7 @@ class MatchViewModel(
             pickedSide = null,
             pickedId = null,
             wrongIds = setOf(pickedId, otherId),
+            streak = 0,
         )
         flashJob = viewModelScope.launch {
             delay(WRONG_FLASH_MS)
@@ -234,6 +247,20 @@ class MatchViewModel(
             if (_state.value.phase == MatchPhase.DONE) {
                 _state.value = _state.value.copy(record = saved)
             }
+            val dayKey = Instant.now().atZone(java.time.ZoneId.systemDefault()).toLocalDate().toEpochDay()
+            val fish = rewards.quizGroup(dayKey, QuizMode.MATCH.name, startedAtSec, current.bestStreak)
+            if (fish > 0 && _state.value.phase == MatchPhase.DONE) {
+                _state.value = _state.value.copy(rewardFish = fish)
+            }
+            center.study(
+                StudyMoment(
+                    mode = QuizMode.MATCH.name,
+                    correct = current.firstTry,
+                    total = current.totalPairs,
+                    bestStreak = current.bestStreak,
+                    fish = fish,
+                ),
+            )
         }
     }
 

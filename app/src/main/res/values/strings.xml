@@ -101,6 +101,15 @@
     <string name="home_sentence_card_none">暂无合适句子</string>
     <string name="home_sentence_card_read_first">先读一篇</string>
     <string name="home_sentence_card_finished">练完啦</string>
+    <string name="celebration_combo">连对 %1$d</string>
+    <string name="celebration_fish_mark">小鱼干</string>
+    <string name="celebration_fish_reward">+%1$d 条小鱼干</string>
+    <string name="celebration_milestone_label">连续里程碑</string>
+    <string name="celebration_days">第 %1$d 天</string>
+    <string name="celebration_seal">第 %1$d 天</string>
+    <string name="celebration_card_reward">补签卡 +1</string>
+    <string name="home_room_streak_line">听说你连对 %1$d 个，我数到一半就困了。</string>
+    <string name="home_hero_cleared">清零</string>
     <string name="settings_accent">主色</string>
     <string name="accent_warm">暖阳杏黄</string>
     <string name="accent_coral">珊瑚橘</string>
@@ -584,6 +593,7 @@
     <string name="sentence_result_of">/ %1$d</string>
     <string name="sentence_result_first">其中 %1$d 句第一次练</string>
     <string name="sentence_result_improved">%1$d 句比上次少查了词</string>
+    <string name="sentence_combo_line">连对 %1$d 句 · +%2$d 条小鱼干</string>
     <string name="sentence_again">再来一组</string>
     <string name="sentence_assembly_badge">词块拼装</string>
     <string name="sentence_progress">第 %1$d/%2$d 句</string>
@@ -707,6 +717,7 @@
     <string name="quiz_nemesis_badge">宿敌</string>
     <string name="quiz_nemesis_empty">没有欠你的词了：上次答错的都打赢了。</string>
     <string name="quiz_result_streak">最长连对 %1$d</string>
+    <string name="quiz_result_perfect">全对</string>
     <string name="quiz_result_peak">巅峰分 %1$s</string>
     <string name="quiz_record_beaten">破了自己的纪录</string>
     <string name="quiz_mode_due">到期词</string>
@@ -751,6 +762,12 @@
     <string name="about_stats_title">关于战绩与主色</string>
     <string name="about_stats_body">“战绩”只把已经存下来的记录读成一份报告：不写库、不改排期、不给你加作业。这一页只跟你自己比——没有排行榜，也不上传任何东西。\n“此刻大概能想起”用的是调度算法自己的遗忘曲线——把每个词此刻想起来的把握加起来再四舍五入，10 个词各有一半把握就写 5；这是估计，不是考你。\n“已掌握”是复习间隔已经排到 21 天以上的词。\n“常忘的词”是忘得最多的那一个和它忘的次数。\n“段位”是这一页的主角，数的是已掌握的词：白词、青词、蓝词、绿词、橙词、紫词各带一级到六级，再往上赤段、玄段、金段各带一段到三段，顶上是不带数字的词圣。门槛依次是 20、60、150、300、600、1000、1600、2400、3500 个——光读过一遍不算，要把间隔真推远才算。它只是一个名字，不动排期。\n“巅峰分”把你的整段复习历史从头重放一遍（起点 1200）：答得越费劲、拖得越久才想起来，涨得越多。它在这页只占一行小字——一张图不能有两个主角。重放的记录不足 20 次时这个数只是噪声，那时候不说它叫巅峰分。\n“这周 vs 上周”不是另一个分：把同一条巅峰分曲线按日历周（周一到周日）折开来，比的是这两周各自最高到过哪。上周没记录就只说这周，不报涨跌，也不拿起点 1200 冒充“上周打过”。对手还是以前的自己，没有别人。\n“以前最好的一天”是每天留下的那个最高点：把握算的是卡片此刻的状态，明天再也回推不出今天，所以当天要落一笔。\n“还欠你一次的词”是最后一次真记账答错了的那些词，点“复仇”就是一组只考它们的测验。在任一入口真记账地认出来一次，它自己就从名单上下去——四选一攒着的那三次“认出”不算。\n这一页只列段位、巅峰分、影子对决和宿敌；最近测验与正确率搬到了「我的 › 统计」。\n标题旁的“炫耀一下”把这一页导成一张图走系统分享（主角是段位那个称号，巅峰最高分只占下面一行小字），和今日页的分享卡一样只在本机生成、不上传。\n两个圆点是主色（暖阳杏黄、珊瑚橘），今日页和设置页都能换，点了立即生效；换的只有配色，词库、排期、记录一条都不动。</string>
 
+    <string name="about_rewards_title">关于连对与里程碑</string>
+    <string name="about_rewards_body">测验、连连看一组里连续答对，每 5 连换 1 条小鱼干，不封顶；长难句跨组累计，每 5 句 1 条，答错一句从头数。
+
+连续天数每到 7、30、100 天（之后每 100 天）与 365 天会全屏庆祝一次，每次到达都发奖励：7 天 3 条鱼；30 天 1 张补签卡（已满 3 张折 3 条鱼）；100 及之后每 100 天 5 条鱼；365 天 10 条鱼。
+
+小鱼干会因此变多——这是按"连对不封顶"的口径换来的；室友的商品价格没跟着改。</string>
     <string name="about_reading_title">关于阅读与评分</string>
     <string name="about_reading_body">学习模式释义直接可见；复习模式释义隐藏，点单词才揭示。\n第一次点开一个新词会记一条“学习”，只用来开始安排复习，不算回忆成功；之后在学习模式里看释义、打分都不计分——答案已经看见了，不是回忆。\n复习模式里揭示后打分算一次回忆；测验和提前复习同样。每次独立回忆都会按实际间隔连续更新排期，没有每日次数上限，也不会覆盖之前的记录。\n还没到复习时间的词，卡上只有“想起来了”和“没想起来”：你的判断发生在点开之前，所以“没想起来”按一次没记住记录，这个词会提前回来；“想起来了”什么都不记，仍按原计划到期时再考你——提前记一次成功会把间隔推远。\n阅读页评分后几秒内可以撤销；过了就只能保留这次记录。\n点左上角那颗圆键换回看其它章（平板上目录常驻在左边，就不用点）；右上角那颗里是书架与本章：写下一章、重写本章、删除本章。重写只替换本章；删章不影响词库和复习进度。\n“只留英文”只把中文画成透明，版式不动，英文仍然可以点。\n开了自动发音，点开词卡就先读一遍这个词。手机里没有语音引擎或没下载英文语音包时读不出来，卡上会写清楚缺哪一样。\n点词查意思时，如果这个词正好在一个认识的短语里（素材里有这个短语），词卡上会多一行整个短语的意思；不认识的组合就只查这个词。复数、过去式、现在分词这些词形变化会先还原成原形再查；two-year 这种连字符词先当短语、再去掉连字符、最后退回中心词。\n设置页「阅读外观 → 正文字体」还有一档「试卷」：章节正文、测验的题干与选项、长难句的词句一起换成衬线字——英文像 Times，中文有宋体感。用的是系统自带的字，安装体积不变；Android 10 以下的机器中文仍是黑体，英文照旧换。</string>
 

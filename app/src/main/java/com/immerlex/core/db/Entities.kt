@@ -358,3 +358,15 @@ data class SyncLineageEntity(
     val lastRestoreName: String = "",
     val lastRestoreSec: Long = 0,
 )
+
+/**
+ * 长难句的跨组连对（v27）：连续拼对的句子数，一次只留一行。
+ * [cycle] 在答错清零时 +1，用来给"清零后重新数到 5"发过的鱼一个不同的去重键。
+ */
+@Entity(tableName = "study_combo")
+data class StudyComboEntity(
+    @PrimaryKey val id: Int = 1,
+    @ColumnInfo(defaultValue = "0") val combo: Int = 0,
+    @ColumnInfo(defaultValue = "0") val cycle: Int = 0,
+    @ColumnInfo(defaultValue = "0") val updatedAtSec: Long = 0,
+)

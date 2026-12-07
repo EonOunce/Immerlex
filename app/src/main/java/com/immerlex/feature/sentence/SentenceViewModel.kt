@@ -15,6 +15,9 @@ import com.immerlex.core.db.CorpusSentenceTextRow
 import com.immerlex.core.material.LookupResult
 import com.immerlex.core.material.WordLookup
 import com.immerlex.core.material.normalizeSurface
+import com.immerlex.core.reward.CelebrationCenter
+import com.immerlex.core.reward.StreakRewards
+import com.immerlex.core.reward.StudyMoment
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,6 +45,11 @@ data class SentenceState(
     val lookedUp: Set<String> = emptySet(),
     val lookup: LookupResult? = null,
     val explain: ExplainState = ExplainState.Idle,
+    /** 跨组累计的连对句数与这一组累计到账的小鱼干。 */
+    val combo: Int = 0,
+    val bestCombo: Int = 0,
+    val lastFish: Int = 0,
+    val groupFish: Int = 0,
 ) {
     val tasks: List<SentenceTask> get() = (plan as? SentencePlan.Ready)?.tasks.orEmpty()
     val task: SentenceTask? get() = tasks.getOrNull(index)
@@ -70,6 +78,8 @@ class SentenceViewModel(
     private val explain: CorpusExplainService,
     private val lookup: WordLookup,
     private val translator: CorpusTranslateService,
+    private val rewards: StreakRewards,
+    private val center: CelebrationCenter,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(SentenceState())
@@ -100,9 +110,20 @@ class SentenceViewModel(
             it[current.index] = LookupTrend.after(task.prior, current.lookedUp.size)
         }
         _state.update {
-            it.copy(phase = SentencePhase.ANSWERED, correct = false, doubted = true, solved = solved, trends = trends)
+            it.copy(
+                phase = SentencePhase.ANSWERED,
+                correct = false,
+                doubted = true,
+                solved = solved,
+                trends = trends,
+                combo = 0,
+                lastFish = 0,
+            )
         }
-        viewModelScope.launch { session.recordOutcome(task.selection.sentenceId, current.lookedUp.size, false) }
+        viewModelScope.launch {
+            session.recordOutcome(task.selection.sentenceId, current.lookedUp.size, false)
+            rewards.sentence(answeredCorrectly = false)
+        }
     }
 
     fun next() {
@@ -125,7 +146,17 @@ class SentenceViewModel(
                 )
             }
         } else {
+            val done = _state.value
             _state.update { it.copy(phase = SentencePhase.RESULT, lookup = null, explain = ExplainState.Idle) }
+            center.study(
+                StudyMoment(
+                    mode = "SENTENCE",
+                    correct = done.solvedTotal,
+                    total = done.tasks.size,
+                    bestStreak = done.bestCombo,
+                    fish = done.groupFish,
+                ),
+            )
         }
     }
 
@@ -197,7 +228,18 @@ class SentenceViewModel(
                 explain = ExplainState.Idle,
             )
         }
-        viewModelScope.launch { session.recordOutcome(task.selection.sentenceId, current.lookedUp.size, correct) }
+        viewModelScope.launch {
+            session.recordOutcome(task.selection.sentenceId, current.lookedUp.size, correct)
+            val combo = rewards.sentence(answeredCorrectly = correct)
+            _state.update {
+                it.copy(
+                    combo = combo.combo,
+                    bestCombo = maxOf(it.bestCombo, combo.combo),
+                    lastFish = combo.fish,
+                    groupFish = it.groupFish + combo.fish,
+                )
+            }
+        }
     }
 
     private fun load() {

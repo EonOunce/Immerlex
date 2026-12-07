@@ -37,7 +37,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.immerlex.app.R
+import com.immerlex.app.ui.CountUp
+import com.immerlex.app.ui.FishRewardLine
 import com.immerlex.app.ui.ImmerlexColors
+import com.immerlex.app.ui.Stamp
 import com.immerlex.app.ui.LocalAccent
 import com.immerlex.app.ui.LookupCardDialog
 import com.immerlex.app.ui.RootHandledInsets
@@ -146,18 +149,20 @@ private fun SentenceResult(state: SentenceState, onAgain: () -> Unit, onExit: ()
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(
-                stringResource(R.string.sentence_result_label),
-                style = MaterialTheme.typography.titleMedium,
-                color = ImmerlexColors.Ink.copy(alpha = 0.72f),
-            )
-            Row(verticalAlignment = Alignment.Bottom) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    state.solvedTotal.toString(),
-                    fontSize = 72.sp,
-                    lineHeight = 68.sp,
-                    fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.Black,
+                    stringResource(R.string.sentence_result_label),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = ImmerlexColors.Ink.copy(alpha = 0.72f),
+                )
+                if (state.tasks.isNotEmpty() && state.solvedTotal >= state.tasks.size) {
+                    Stamp(stringResource(R.string.quiz_result_perfect), color = ImmerlexColors.Ink, angle = -8f)
+                }
+            }
+            Row(verticalAlignment = Alignment.Bottom) {
+                CountUp(
+                    value = state.solvedTotal,
                     color = ImmerlexColors.Ink,
                     modifier = Modifier.alignByBaseline(),
                 )
@@ -180,6 +185,7 @@ private fun SentenceResult(state: SentenceState, onAgain: () -> Unit, onExit: ()
                 color = ImmerlexColors.Meta,
             )
         }
+        FishRewardLine(state.groupFish)
         Button(onClick = onAgain, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.sentence_again))
         }

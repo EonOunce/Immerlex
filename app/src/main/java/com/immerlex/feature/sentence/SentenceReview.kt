@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.immerlex.app.R
+import com.immerlex.app.ui.ComboChip
 import com.immerlex.app.ui.ImmerlexColors
 import com.immerlex.app.ui.SpeechProblem
 import com.immerlex.app.ui.capsule
@@ -63,8 +64,18 @@ internal fun SentenceAnswered(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SentenceBadge(stringResource(R.string.sentence_assembly_badge))
             SentenceProgress(state)
+            Spacer(Modifier.weight(1f))
+            ComboChip(state.combo)
         }
         Verdict(state)
+        if (state.lastFish > 0) {
+            Text(
+                stringResource(R.string.sentence_combo_line, state.combo, state.lastFish),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold,
+            )
+        }
         AssemblyCompare(state, onLookupAt)
         TrendLine(state)
         if (state.correct == false && !state.doubted) {

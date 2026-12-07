@@ -24,6 +24,8 @@ data class RoomHook(
     val line: String,
     val balance: Int,
     val earnedToday: Int,
+    /** 今天的表情文件路径；没导入素材时为 null，庆祝卡上就用一个色块代替。 */
+    val avatarPath: String? = null,
 )
 
 /**
@@ -84,6 +86,7 @@ class RoommateService(
             line = episode?.body.orEmpty(),
             balance = settlement.balance,
             earnedToday = settlement.earnedToday,
+            avatarPath = assetFile(episode?.assetId)?.absolutePath,
         )
     }
 

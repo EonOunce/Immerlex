@@ -37,8 +37,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.immerlex.app.R
+import com.immerlex.app.ui.ComboChip
+import com.immerlex.app.ui.CountUp
+import com.immerlex.app.ui.FishRewardLine
 import com.immerlex.app.ui.LookupCardDialog
 import com.immerlex.app.ui.ImmerlexColors
+import com.immerlex.app.ui.Stamp
 import com.immerlex.app.ui.KeyCapture
 import com.immerlex.app.ui.LocalAccent
 import com.immerlex.app.ui.RootHandledInsets
@@ -95,6 +99,8 @@ fun QuizScreen(vm: QuizViewModel, keyMap: KeyMap, onExit: () -> Unit) {
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                     )
+                    Spacer(Modifier.weight(1f))
+                    ComboChip(state.streak, modifier = Modifier.padding(end = 8.dp))
                 }
                 when (state.phase) {
                     QuizPhase.LOADING -> LoadingBody(
@@ -154,18 +160,20 @@ private fun ResultBody(
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(
-                stringResource(R.string.quiz_result_label),
-                style = MaterialTheme.typography.titleMedium,
-                color = ImmerlexColors.Ink.copy(alpha = 0.72f),
-            )
-            Row(verticalAlignment = Alignment.Bottom) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    state.correctCount.toString(),
-                    fontSize = 72.sp,
-                    lineHeight = 68.sp,
-                    fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.Black,
+                    stringResource(R.string.quiz_result_label),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = ImmerlexColors.Ink.copy(alpha = 0.72f),
+                )
+                if (state.roundTotal > 0 && state.correctCount >= state.roundTotal) {
+                    Stamp(stringResource(R.string.quiz_result_perfect), color = ImmerlexColors.Ink, angle = -8f)
+                }
+            }
+            Row(verticalAlignment = Alignment.Bottom) {
+                CountUp(
+                    value = state.correctCount,
                     color = ImmerlexColors.Ink,
                     modifier = Modifier.alignByBaseline(),
                 )
@@ -191,6 +199,7 @@ private fun ResultBody(
                 color = ImmerlexColors.Meta,
             )
         }
+        FishRewardLine(state.rewardFish)
         if (state.missed.isNotEmpty()) {
             Column(
                 modifier = Modifier.fillMaxWidth().capsule().padding(horizontal = 18.dp, vertical = 16.dp),

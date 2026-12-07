@@ -386,6 +386,20 @@ val MIGRATION_25_26 = object : Migration(25, 26) {
     }
 }
 
+/**
+ * v27：长难句的跨组连对只留一行。答错清零时 cycle +1，所以清零后重新攒到 5 的奖励
+ * 还能按 (cycle, combo) 去重；不进同步指纹，随整库备份走。
+ */
+val MIGRATION_26_27 = object : Migration(26, 27) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `study_combo` (`id` INTEGER NOT NULL, " +
+                "`combo` INTEGER NOT NULL DEFAULT 0, `cycle` INTEGER NOT NULL DEFAULT 0, " +
+                "`updatedAtSec` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))",
+        )
+    }
+}
+
 val MIGRATIONS = arrayOf(
     MIGRATION_1_2,
     MIGRATION_2_3,
@@ -412,4 +426,5 @@ val MIGRATIONS = arrayOf(
     MIGRATION_23_24,
     MIGRATION_24_25,
     MIGRATION_25_26,
+    MIGRATION_26_27,
 )

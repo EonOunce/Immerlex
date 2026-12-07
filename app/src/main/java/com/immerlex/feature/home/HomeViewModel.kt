@@ -3,6 +3,8 @@ package com.immerlex.feature.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.immerlex.core.corpus.CorpusRepository
+import com.immerlex.core.reward.CelebrationCenter
+import com.immerlex.core.reward.StreakRewards
 import com.immerlex.core.schedule.DayBoundary
 import com.immerlex.core.corpus.SentenceSelection
 import com.immerlex.core.db.ChapterDao
@@ -58,6 +60,14 @@ data class HomeState(
     val roomName: String = "",
     val roomLine: String = "",
     val roomBalance: Int = 0,
+    /** 室友今天那张表情的文件路径；没导入素材时为 null。 */
+    val roomAvatarPath: String? = null,
+    /** 刚做完一组回到今日页，室友便签要说的一句：存的是那一组的连对数，0 = 不说。 */
+    val momentStreak: Int = 0,
+    /** 刚到达的连续里程碑；0 = 没有要庆祝的。 */
+    val milestoneNode: Int = 0,
+    val milestoneFish: Int = 0,
+    val milestoneCard: Boolean = false,
 )
 
 /**
@@ -75,13 +85,42 @@ class HomeViewModel(
     private val roommate: RoommateService,
     private val corpus: CorpusRepository,
     private val boundary: DayBoundary,
+    private val rewards: StreakRewards,
+    private val center: CelebrationCenter,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(HomeState())
     val state: StateFlow<HomeState> = _state.asStateFlow()
 
+    // 启动时 init 与界面 LaunchedEffect 会各跑一次 load()；里程碑与室友那句话放在字段里，
+    // 否则后完成的那次 load 会用一个空值把先拿到的东西冲掉（账本已经落库，界面却看不到）。
+    private var pendingMilestone: StreakRewards.Milestone? = null
+    private var momentStreak = 0
+
     init {
         viewModelScope.launch { load() }
+        viewModelScope.launch {
+            center.moments.collect { moment ->
+                if (_state.value.roomMet && moment.bestStreak >= 3) {
+                    momentStreak = moment.bestStreak
+                    _state.value = _state.value.copy(momentStreak = momentStreak)
+                }
+            }
+        }
+    }
+
+    fun dismissMoment() {
+        momentStreak = 0
+        _state.value = _state.value.copy(momentStreak = 0)
+    }
+
+    fun dismissMilestone() {
+        val shown = pendingMilestone ?: return
+        pendingMilestone = null
+        _state.value = _state.value.copy(milestoneNode = 0, milestoneFish = 0, milestoneCard = false)
+        viewModelScope.launch {
+            rewards.markMilestoneShown(boundary.dayOf(Instant.now().epochSecond), shown.node)
+        }
     }
 
     /** 从阅读页打分回来时要重算：连续天数和"今日已完成"跟着打分走。 */
@@ -110,6 +149,7 @@ class HomeViewModel(
         val segments = prefs.quizSegments
         val today = quiz.todayTotal(now, limit)
         val corpusStats = corpus.stats()
+        rewards.pendingMilestone(boundary.dayOf(now.epochSecond), info.streakDays)?.let { pendingMilestone = it }
         _state.value = HomeState(
             loading = false,
             due = info.dueCount,
@@ -150,6 +190,11 @@ class HomeViewModel(
             roomName = room.name,
             roomLine = room.line,
             roomBalance = room.balance,
+            roomAvatarPath = room.avatarPath,
+            momentStreak = momentStreak,
+            milestoneNode = pendingMilestone?.node ?: 0,
+            milestoneFish = pendingMilestone?.fish ?: 0,
+            milestoneCard = pendingMilestone?.cardGranted ?: false,
         )
     }
 

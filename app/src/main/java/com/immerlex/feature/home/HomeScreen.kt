@@ -46,7 +46,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.immerlex.app.R
 import com.immerlex.app.ui.AccentSwatches
 import com.immerlex.app.ui.FishIcon
+import com.immerlex.app.ui.CountUp
 import com.immerlex.app.ui.ImmerlexColors
+import com.immerlex.app.ui.MilestoneCelebration
+import com.immerlex.app.ui.Stamp
 import com.immerlex.app.ui.LocalAccent
 import com.immerlex.app.ui.LocalAppearance
 import com.immerlex.app.ui.PillChip
@@ -72,6 +75,7 @@ fun HomeScreen(
     // 阅读页打完分回到这一栏，数字必须跟着重算，否则"今日完成"会停在进来时的值。
     LaunchedEffect(Unit) { vm.refresh() }
 
+    Box(Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -100,6 +104,9 @@ fun HomeScreen(
             onStartSentence = onStartSentence,
         )
 
+        if (state.momentStreak >= 3 && state.roomMet) {
+            RoomMomentLine(state.momentStreak, onDone = vm::dismissMoment)
+        }
         RoommateNote(state, onOpenRoom)
 
         SmallStatLine(state)
@@ -111,6 +118,41 @@ fun HomeScreen(
 
     if (showShare) {
         ShareReportDialog(state = state, onDismiss = { showShare = false })
+    }
+    if (state.milestoneNode > 0) {
+        MilestoneCelebration(
+            node = state.milestoneNode,
+            fish = state.milestoneFish,
+            cardGranted = state.milestoneCard,
+            castName = state.roomName.takeIf { state.roomMet },
+            castPath = state.roomAvatarPath,
+            onDismiss = vm::dismissMilestone,
+        )
+    }
+    }
+}
+
+/** 答完一组回到今日页：室友便签上方多一行它刚说的话，八秒后自己走。 */
+@Composable
+private fun RoomMomentLine(streak: Int, onDone: () -> Unit) {
+    LaunchedEffect(streak) {
+        kotlinx.coroutines.delay(8000)
+        onDone()
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.End,
+    ) {
+        Text(
+            stringResource(R.string.home_room_streak_line, streak),
+            modifier = Modifier
+                .widthIn(max = 280.dp)
+                .capsule(radius = 12.dp)
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+            style = MaterialTheme.typography.labelMedium,
+            fontFamily = FontFamily.Serif,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -131,21 +173,41 @@ private fun HeroCard(state: HomeState, accent: Color, onStartReading: () -> Unit
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(
-                stringResource(R.string.home_due),
-                style = MaterialTheme.typography.titleMedium,
-                color = ImmerlexColors.Ink.copy(alpha = 0.72f),
-            )
-            Row(verticalAlignment = Alignment.Bottom) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    if (state.loading) "—" else state.due.toString(),
-                    fontSize = 72.sp,
-                    lineHeight = 68.sp,
-                    fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.Black,
-                    color = ImmerlexColors.Ink,
-                    modifier = Modifier.alignByBaseline(),
+                    stringResource(R.string.home_due),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = ImmerlexColors.Ink.copy(alpha = 0.72f),
                 )
+                // 连续章压在右上角，这枚「清零」章让开那 74dp，两块不叠。
+                if (!state.loading && state.due == 0 && state.done > 0) {
+                    Stamp(
+                        stringResource(R.string.home_hero_cleared),
+                        modifier = Modifier.padding(end = 74.dp),
+                        color = ImmerlexColors.Ink,
+                        angle = -8f,
+                    )
+                }
+            }
+            Row(verticalAlignment = Alignment.Bottom) {
+                if (state.loading) {
+                    Text(
+                        "—",
+                        fontSize = 72.sp,
+                        lineHeight = 68.sp,
+                        fontFamily = FontFamily.Serif,
+                        fontWeight = FontWeight.Black,
+                        color = ImmerlexColors.Ink,
+                        modifier = Modifier.alignByBaseline(),
+                    )
+                } else {
+                    CountUp(
+                        value = state.due,
+                        color = ImmerlexColors.Ink,
+                        modifier = Modifier.alignByBaseline(),
+                    )
+                }
                 Text(
                     stringResource(R.string.home_hero_unit),
                     fontSize = 24.sp,

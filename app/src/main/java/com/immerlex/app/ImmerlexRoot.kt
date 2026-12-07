@@ -178,6 +178,8 @@ fun ImmerlexRoot() {
                 roommate = container.roommateService,
                 corpus = container.corpusRepository,
                 boundary = container.dayBoundary,
+                rewards = container.streakRewards,
+                center = container.celebrationCenter,
             )
         }
         initializer {
@@ -188,6 +190,8 @@ fun ImmerlexRoot() {
                 tricky = container.trickyRepository,
                 runs = container.quizRunStore,
                 lookup = container.wordLookup,
+                rewards = container.streakRewards,
+                center = container.celebrationCenter,
             )
         }
         initializer {
@@ -195,6 +199,8 @@ fun ImmerlexRoot() {
                 quiz = container.quizService,
                 prefs = container.prefs,
                 runs = container.quizRunStore,
+                rewards = container.streakRewards,
+                center = container.celebrationCenter,
             )
         }
         initializer {
@@ -234,6 +240,8 @@ fun ImmerlexRoot() {
                 explain = container.corpusExplainService,
                 lookup = container.wordLookup,
                 translator = container.corpusTranslateService,
+                rewards = container.streakRewards,
+                center = container.celebrationCenter,
             )
         }
         initializer {

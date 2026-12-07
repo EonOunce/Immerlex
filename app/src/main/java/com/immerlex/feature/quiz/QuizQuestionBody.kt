@@ -1,5 +1,9 @@
 package com.immerlex.feature.quiz
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
@@ -43,6 +48,7 @@ import com.immerlex.app.ui.LocalAppearance
 import com.immerlex.app.ui.SpeechProblem
 import com.immerlex.app.ui.WordSpeaker
 import com.immerlex.app.ui.detectTapOnly
+import com.immerlex.app.ui.motionEnabled
 import com.immerlex.app.ui.rememberWordSpeaker
 import com.immerlex.app.ui.readingStyle
 import com.immerlex.core.quiz.QuizMode
@@ -251,13 +257,42 @@ private fun OptionCard(
 ) {
     val isChosen = chosen == index
     val highlighted = answered && (option.correct || isChosen)
+    val shake = remember { Animatable(0f) }
+    LaunchedEffect(answered, isChosen, option.correct) {
+        if (motionEnabled() && answered && isChosen && !option.correct) {
+            shake.animateTo(
+                0f,
+                keyframes {
+                    durationMillis = 200
+                    -4f at 40
+                    4f at 100
+                    -2f at 150
+                    0f at 200
+                },
+            )
+        } else if (shake.value != 0f) {
+            shake.snapTo(0f)
+        }
+    }
+    val pop by animateFloatAsState(
+        targetValue = if (motionEnabled() && answered && option.correct) 1.02f else 1f,
+        animationSpec = tween(160),
+        label = "optionPop",
+    )
     val borderColor = when {
         answered && option.correct -> MaterialTheme.colorScheme.primary
         answered && isChosen -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.outlineVariant
     }
     Card(
-        modifier = Modifier.fillMaxWidth().clickable { if (answered) onContinue() else onPick(index) },
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                translationX = shake.value.dp.toPx()
+                scaleX = pop
+                scaleY = pop
+            }
+            .clickable { if (answered) onContinue() else onPick(index) },
         border = BorderStroke(if (highlighted) 2.dp else 1.dp, borderColor),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {

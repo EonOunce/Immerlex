@@ -35,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -49,7 +50,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.immerlex.app.R
 import com.immerlex.app.ui.ImmerlexColors
 import com.immerlex.app.ui.KeyCapture
+import com.immerlex.app.ui.ComboChip
+import com.immerlex.app.ui.CountUp
+import com.immerlex.app.ui.FishRewardLine
 import com.immerlex.app.ui.LocalAccent
+import com.immerlex.app.ui.Stamp
 import com.immerlex.app.ui.RootHandledInsets
 import com.immerlex.app.ui.capsule
 import com.immerlex.app.ui.signed
@@ -189,11 +194,15 @@ private fun PlayBody(state: MatchState, onTap: (MatchSide, Long) -> Unit) {
 
 @Composable
 private fun MatchProgress(state: MatchState) {
-    Text(
-        stringResource(R.string.match_progress, state.boardIndex + 1, state.boardCount, state.remaining),
-        style = MaterialTheme.typography.bodySmall,
-        color = ImmerlexColors.Meta,
-    )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(R.string.match_progress, state.boardIndex + 1, state.boardCount, state.remaining),
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodySmall,
+            color = ImmerlexColors.Meta,
+        )
+        ComboChip(state.streak)
+    }
 }
 
 /**
@@ -259,10 +268,16 @@ private fun MatchCard(
         matched -> ImmerlexColors.Meta
         else -> MaterialTheme.colorScheme.onSurface
     }
+    val scale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (matched && com.immerlex.app.ui.motionEnabled()) 0.94f else 1f,
+        animationSpec = androidx.compose.animation.core.tween(180),
+        label = "matchCard",
+    )
     Box(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = MATCH_CARD_MIN)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
             .then(if (matched) Modifier.alpha(0.45f) else Modifier)
             .capsule(radius = 16.dp, elevation = if (matched) 0.dp else 2.dp, color = background)
             .clickable(enabled = !matched, onClick = onClick)
@@ -306,18 +321,20 @@ private fun ResultBody(state: MatchState, onExit: () -> Unit, onAgain: () -> Uni
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(
-                stringResource(R.string.match_result_label),
-                style = MaterialTheme.typography.titleMedium,
-                color = ImmerlexColors.Ink.copy(alpha = 0.72f),
-            )
-            Row(verticalAlignment = Alignment.Bottom) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    state.firstTry.toString(),
-                    fontSize = 72.sp,
-                    lineHeight = 68.sp,
-                    fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.Black,
+                    stringResource(R.string.match_result_label),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = ImmerlexColors.Ink.copy(alpha = 0.72f),
+                )
+                if (state.totalPairs > 0 && state.firstTry >= state.totalPairs) {
+                    Stamp(stringResource(R.string.quiz_result_perfect), color = ImmerlexColors.Ink, angle = -8f)
+                }
+            }
+            Row(verticalAlignment = Alignment.Bottom) {
+                CountUp(
+                    value = state.firstTry,
                     color = ImmerlexColors.Ink,
                     modifier = Modifier.alignByBaseline(),
                 )
@@ -340,6 +357,7 @@ private fun ResultBody(state: MatchState, onExit: () -> Unit, onAgain: () -> Uni
                 color = ImmerlexColors.Meta,
             )
         }
+        FishRewardLine(state.rewardFish)
         if (state.missed.isNotEmpty()) {
             Column(
                 modifier = Modifier.fillMaxWidth().capsule().padding(horizontal = 18.dp, vertical = 16.dp),

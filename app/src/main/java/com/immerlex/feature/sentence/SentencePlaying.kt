@@ -38,6 +38,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.immerlex.app.R
 import com.immerlex.app.ui.ImmerlexColors
+import com.immerlex.app.ui.ComboChip
 import com.immerlex.app.ui.PillChip
 import com.immerlex.app.ui.capsule
 import com.immerlex.app.ui.detectTapOnly
@@ -78,6 +79,8 @@ private fun AssemblyQuestion(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SentenceBadge(stringResource(R.string.sentence_assembly_badge))
             SentenceProgress(state)
+            Spacer(Modifier.weight(1f))
+            ComboChip(state.combo)
         }
         PromptCard(task.zh, task.selection.text)
         TargetChips(task.selection.targetWords, onLookup)

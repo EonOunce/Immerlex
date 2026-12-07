@@ -88,6 +88,12 @@ interface RoommateLedgerDao {
 
     @Query("SELECT COUNT(*) FROM rm_ledger WHERE reason = :reason AND dedupeKey LIKE :prefix || '%'")
     suspend fun countByKeyPrefix(reason: String, prefix: String): Int
+
+    @Query("SELECT COUNT(*) FROM rm_ledger WHERE dedupeKey = :key")
+    suspend fun countKey(key: String): Int
+
+    @Query("SELECT COALESCE(MAX(amount), 0) FROM rm_ledger WHERE dedupeKey = :key")
+    suspend fun amountOf(key: String): Int
 }
 
 @Dao

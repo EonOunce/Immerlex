@@ -15,6 +15,9 @@ import com.immerlex.core.quiz.QuizRunStore
 import com.immerlex.core.quiz.QuizService
 import com.immerlex.core.quiz.QuizSession
 import com.immerlex.core.quiz.QuizStage
+import com.immerlex.core.reward.CelebrationCenter
+import com.immerlex.core.reward.StreakRewards
+import com.immerlex.core.reward.StudyMoment
 import com.immerlex.core.quiz.QuizType
 import com.immerlex.core.settings.AppPreferences
 import com.immerlex.core.tricky.TrickyRepository
@@ -71,6 +74,8 @@ data class QuizState(
     val reviewCount: Int? = null,
     /** 答题时点题干里的一个词查到的结果；null 就是没开着。查词只读，不动词库与记录。 */
     val lookup: LookupResult? = null,
+    /** 这一组连对换到的小鱼干；结果页那一行只在真到账时出现。 */
+    val rewardFish: Int = 0,
 ) {
     val answered: Boolean get() = chosen != null || doubt
     val isLast: Boolean get() = total > 0 && index >= total - 1
@@ -112,6 +117,8 @@ class QuizViewModel(
     private val tricky: TrickyRepository,
     private val runs: QuizRunStore,
     private val lookup: WordLookup,
+    private val rewards: StreakRewards,
+    private val center: CelebrationCenter,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(QuizState())
@@ -423,6 +430,18 @@ class QuizViewModel(
             }
             val saved = runs.save(record, Instant.now())
             if (stillOnResult()) _state.value = _state.value.copy(record = saved)
+            val dayKey = Instant.now().atZone(java.time.ZoneId.systemDefault()).toLocalDate().toEpochDay()
+            val fish = rewards.quizGroup(dayKey, current.mode.name, startedAtSec, current.bestStreak)
+            if (fish > 0 && stillOnResult()) _state.value = _state.value.copy(rewardFish = fish)
+            center.study(
+                StudyMoment(
+                    mode = current.mode.name,
+                    correct = current.correctCount,
+                    total = current.roundTotal,
+                    bestStreak = current.bestStreak,
+                    fish = fish,
+                ),
+            )
         }
     }
 
