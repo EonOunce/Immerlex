@@ -52,6 +52,15 @@
     <string name="me_sync_never">还没备份过</string>
     <string name="me_sync_last">上次备份 %1$s</string>
     <string name="me_sync_failed">上次备份没成功</string>
+    <string name="me_export_file">导出到文件</string>
+    <string name="me_import_file">从文件恢复</string>
+    <string name="me_export_done">已导出 %1$s MB</string>
+    <string name="me_export_share">分享</string>
+    <string name="me_import_title">恢复这份文件</string>
+    <string name="me_import_counts">这份文件：%1$d 词 / %2$d 章 / %3$d 条记录</string>
+    <string name="me_import_action">恢复</string>
+    <string name="me_export_first">先导出一份到文件</string>
+    <string name="me_file_failed">文件没读写成功。</string>
 
     <string name="insight_title">统计</string>
     <string name="insight_read_articles">阅读篇数</string>
@@ -384,7 +393,7 @@
     <string name="backup_corrupt">这份库没通过校验，没往网盘传：%1$s</string>
     <string name="backup_local">本机没能做出这份备份：%1$s</string>
     <string name="backup_issue_empty">网盘上的这个文件是空的或残缺的</string>
-    <string name="backup_issue_not_gzip">它不是一份备份压缩包（%1$s）</string>
+    <string name="backup_issue_not_gzip">它不是一份备份压缩包</string>
     <string name="backup_issue_not_sqlite">解压以后不是一本数据库</string>
     <string name="backup_issue_no_version">库里没写版本号，认不出它是什么格式</string>
     <string name="backup_issue_too_new">它来自更新版本的词间（%1$s），现在这个应用读不了</string>
@@ -786,7 +795,8 @@
     <string name="about_reminder_body">到点时如果今天还有到期词才提醒；一个词都不欠就不打扰。\n系统的后台调度可能让提醒晚几分钟，但不会提前。</string>
 
     <string name="about_backup_title">关于备份与恢复</string>
-    <string name="about_backup_body">备份里有词库、章节、复习进度和故事档案；AI 接口的地址、密钥、模型名不在里面，取回后要重填。\n多台设备共用一个网盘时按「学完上传、学前下载」用：这台机器学完点上传，换一台之前先取回最新的那一份。上传永远安全——文件名写着设备和到秒的时刻，同一天再传一次也不会顶掉上一份。取回之前会比对这台机器和上次上传时的样子，有还没传上去的词、章或记录，就先问一句要不要先上传。\n覆盖本机之前会自动留一份当前库，最多留 3 份，都在「本机留的快照」里，取错了可以就地退回去；每一份取回前都要先通过校验，校验不过本机数据一点不动。\n云端保留最近 60 份，外加更早每个月最后一份。每日自动上传只是每天帮你多传一份，有网络时才跑。应用密码在坚果云「安全设置 → 添加应用密码」里生成，不是登录密码；填过一次后不再回显，留空表示不改。云端文件夹沿用旧名 Immerlex，旧备份都在那里。\n账号和应用密码填好之后，这一节就只剩一行状态和「上传到网盘」「从网盘取回」两个按钮；地址、账号、密码和设备名收在「连接设置」里，要改再点开。</string>
+    <string name="about_backup_body">备份里有词库、章节、复习进度和故事档案；AI 接口的地址、密钥、模型名不在里面，取回后要重填。\n多台设备共用一个网盘时按「学完上传、学前下载」用：这台机器学完点上传，换一台之前先取回最新的那一份。上传永远安全——文件名写着设备和到秒的时刻，同一天再传一次也不会顶掉上一份。取回之前会比对这台机器和上次上传时的样子，有还没传上去的词、章或记录，就先问一句要不要先上传。\n覆盖本机之前会自动留一份当前库，最多留 3 份，都在「本机留的快照」里，取错了可以就地退回去；每一份取回前都要先通过校验，校验不过本机数据一点不动。
+「我的」页同步卡上还有「导出到文件」和「从文件恢复」：导出的就是整库压成的一份文件，跟云端备份同一种格式、同样的命名，自己挑放在哪儿，也可以当场分享（比如传给另一台设备）；恢复时先报这份文件有多少词、章和记录，再走同一套校验与安全快照，两边不联网也能用。\n云端保留最近 60 份，外加更早每个月最后一份。每日自动上传只是每天帮你多传一份，有网络时才跑。应用密码在坚果云「安全设置 → 添加应用密码」里生成，不是登录密码；填过一次后不再回显，留空表示不改。云端文件夹沿用旧名 Immerlex，旧备份都在那里。\n账号和应用密码填好之后，这一节就只剩一行状态和「上传到网盘」「从网盘取回」两个按钮；地址、账号、密码和设备名收在「连接设置」里，要改再点开。</string>
     <string name="about_settings_title">关于设置页</string>
     <string name="about_settings_body">每一节折起来时，标题右边那半行就是它现在的样子；点标题摊开，一次只摊一节。标题左边那颗点平时是灰的，变成主色就是这一节还没配好、或上次没成功。\n「备份与同步」和「AI 接口」填过一次之后不再摆账号、密码和网址，只留一行状态和平时要用的按钮；要改这些，点那一节里的「连接设置」，改完点「收起」。没配过的机器仍然直接摊开整张表。</string>
     <string name="about_material_title">关于出题素材</string>

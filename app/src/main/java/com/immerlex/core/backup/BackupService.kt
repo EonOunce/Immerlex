@@ -33,6 +33,26 @@ sealed interface Listing {
     data class Failed(val failure: BackupFailure, val detail: String) : Listing
 }
 
+/** 导出到本机文件：成功时把缓存里那份 gzip 交给界面去挑位置、去分享。 */
+sealed interface ExportOutcome {
+    data class Exported(val file: File, val name: String, val bytes: Long) : ExportOutcome
+    data class Failed(val failure: BackupFailure, val detail: String) : ExportOutcome
+}
+
+/** 一份已经解开、校验过的本机文件，加上它顶替本机会丢掉什么。 */
+data class ImportCandidate(
+    val name: String,
+    val unpacked: Unpacked,
+    val verdict: DownloadVerdict,
+)
+
+/** 从文件恢复的第一步：只读、只数，本机一个字节都不动。 */
+sealed interface InspectOutcome {
+    data class Inspected(val candidate: ImportCandidate) : InspectOutcome
+    data class Refused(val name: String, val issues: List<SnapshotProblem>) : InspectOutcome
+    data class Failed(val failure: BackupFailure, val detail: String) : InspectOutcome
+}
+
 sealed interface RestoreOutcome {
     /**
      * [safetyName] 是覆盖本机之前留在本机的那一份。
@@ -186,6 +206,59 @@ class BackupService(
             return@guarded RestoreOutcome.Failed(BackupFailure.LOCAL, "${e.javaClass.simpleName}: ${e.message.orEmpty()}")
         }
         install(name, downloaded.sqlite, downloaded, cloud = false)
+    }
+
+    /**
+     * 导出一份整库快照到本机缓存，交给界面复制到用户挑的位置。
+     * 和云端那份同一种格式（同一个 [DbSnapshot] 动作、同一个命名），所以导出的文件可以直接上传到网盘，
+     * 网盘上的文件也可以从这里恢复。不出网、不写 backup_runs——它不是一次"备份过"。
+     */
+    suspend fun exportFile(now: Instant = Instant.now()): ExportOutcome = guarded {
+        val dir = scratchDir()
+        val target = File(dir, "export.db.gz")
+        val check = File(dir, "export.check.db")
+        try {
+            val snapshot = DbSnapshot.into(db, context, target)
+            val unpacked = DbSnapshot.unpack(snapshot, check, DbSnapshot.version(db))
+            if (!unpacked.usable) {
+                val why = unpacked.issues.joinToString { "${it.kind} ${it.detail}".trim() }
+                snapshot.delete()
+                return@guarded ExportOutcome.Failed(BackupFailure.CORRUPT, "self-check: $why")
+            }
+            val at = now.atZone(zone).toLocalDateTime()
+            ExportOutcome.Exported(snapshot, BackupNaming.remoteName(at, deviceTag, DbSnapshot.version(db)), snapshot.length())
+        } catch (e: Exception) {
+            target.delete()
+            ExportOutcome.Failed(BackupFailure.LOCAL, "${e.javaClass.simpleName}: ${e.message.orEmpty()}")
+        } finally {
+            check.delete()
+        }
+    }
+
+    /** 只读一遍这份文件：解包、校验、数内容，再算一遍顶替本机会丢什么。不碰本机库。 */
+    suspend fun inspectFile(gzip: File, name: String): InspectOutcome = guarded {
+        val sqlite = File(scratchDir(), "import.db")
+        try {
+            val unpacked = DbSnapshot.unpack(gzip, sqlite, DbSnapshot.version(db))
+            if (!unpacked.usable) {
+                sqlite.delete()
+                return@guarded InspectOutcome.Refused(name, unpacked.issues)
+            }
+            InspectOutcome.Inspected(
+                ImportCandidate(name, unpacked, SyncGuard.verdict(localState(), readLineage().toDomain())),
+            )
+        } catch (e: Exception) {
+            sqlite.delete()
+            InspectOutcome.Failed(BackupFailure.LOCAL, "${e.javaClass.simpleName}: ${e.message.orEmpty()}")
+        }
+    }
+
+    /**
+     * 校验过的那一份顶替本机：与云端取回走同一个 [install]（留安全快照 → 关连接 → 换文件），
+     * 所以血缘照 [Lineage.restored] 记——下一次云端下载比的是"这份文件导进来之后的样子"。
+     */
+    suspend fun importFile(candidate: ImportCandidate): RestoreOutcome = guarded {
+        install(candidate.name, candidate.unpacked.sqlite, candidate.unpacked, cloud = true)
     }
 
     private suspend fun upload(now: Instant): BackupOutcome {
